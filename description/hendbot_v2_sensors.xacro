@@ -1,0 +1,72 @@
+<?xml version="1.0"?>
+<!--
+  hendbot v2 - simulated sensors for Gazebo Harmonic (ignored by RViz).
+  Needs the Sensors system in the world (worlds/hendbot_empty.sdf has it).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============ LIDAR (RPLidar A1 style): 360 deg, ~10 Hz, 0.15 - 12 m ============ -->
+  <gazebo reference="laser_frame">
+    <sensor name="lidar" type="gpu_lidar">
+      <topic>/scan</topic>
+      <!-- Gazebo merges laser_frame into the body link; this keeps the ROS frame name -->
+      <gz_frame_id>laser_frame</gz_frame_id>
+      <update_rate>10</update_rate>
+      <always_on>true</always_on>
+      <visualize>true</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>360</samples>
+            <resolution>1</resolution>
+            <min_angle>${-pi}</min_angle>
+            <max_angle>${pi}</max_angle>
+          </horizontal>
+        </scan>
+        <!-- min 0.15 m: the lidar ignores its own head -->
+        <range>
+          <min>0.15</min>
+          <max>12.0</max>
+          <resolution>0.01</resolution>
+        </range>
+        <noise>
+          <type>gaussian</type>
+          <mean>0.0</mean>
+          <stddev>0.01</stddev>
+        </noise>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- ============ DEPTH CAMERA (RealSense D435 style): color + depth + point cloud ============ -->
+  <!-- Publishes /camera/image, /camera/depth_image, /camera/points, /camera/camera_info.
+       frame = camera_link (x forward), which is how Gazebo builds the point cloud. -->
+  <gazebo reference="camera_link">
+    <sensor name="depth_camera" type="rgbd_camera">
+      <topic>/camera</topic>
+      <gz_frame_id>camera_link</gz_frame_id>
+      <update_rate>15</update_rate>
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <camera>
+        <horizontal_fov>1.5184</horizontal_fov>   <!-- 87 deg, like the D435 depth -->
+        <image>
+          <width>640</width>
+          <height>480</height>
+          <format>R8G8B8</format>
+        </image>
+        <clip>
+          <near>0.2</near>
+          <far>10.0</far>
+        </clip>
+        <depth_camera>
+          <clip>
+            <near>0.2</near>
+            <far>10.0</far>
+          </clip>
+        </depth_camera>
+      </camera>
+    </sensor>
+  </gazebo>
+
+</robot>

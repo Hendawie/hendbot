@@ -37,4 +37,10 @@ install(
   DESTINATION share/${PROJECT_NAME}
 )
 
+# Python nodes
+install(PROGRAMS
+  scripts/track_wheels.py
+  DESTINATION lib/${PROJECT_NAME}
+)
+
 ament_package()

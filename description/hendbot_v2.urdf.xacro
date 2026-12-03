@@ -139,12 +139,52 @@
     <origin xyz="0 0 0" rpy="0 0 0"/>
   </joint>
 
-  <xacro:macro name="road_wheel" params="x">
+  <!-- ===================== SPINNING WHEEL (macro) =====================
+       Visual-only link on a continuous joint: sprockets, road wheels, flipper pulleys.
+       In Gazebo the tracks are a "moving surface" (TrackController); these wheels only
+       spin so you can SEE the tracks moving (driven by scripts/track_wheels.py).
+       4 bolts on the outer face make the rotation visible. -->
+  <xacro:macro name="bolt" params="ang r y">
     <visual>
-      <origin xyz="${x} 0 ${-sprocket_r + 0.03}" rpy="${pi/2} 0 0"/>
-      <geometry><cylinder radius="0.028" length="${track_w - 0.014}"/></geometry>
-      <material name="dark"><color rgba="0.30 0.31 0.34 1"/></material>
+      <origin xyz="${r*cos(ang)} ${y} ${r*sin(ang)}"/>
+      <geometry><box size="0.009 0.003 0.009"/></geometry>
+      <material name="glass"/>
     </visual>
+  </xacro:macro>
+
+  <xacro:macro name="spin_wheel" params="name parent x y z radius length reflect bolt_r color cap">
+    <link name="${name}">
+      <xacro:unless value="${baked}">
+        <visual>
+          <origin rpy="${pi/2} 0 0"/>
+          <geometry><cylinder radius="${radius}" length="${length}"/></geometry>
+          <material name="${color}"/>
+        </visual>
+        <xacro:bolt ang="0"          r="${bolt_r}" y="${reflect*(length/2 + 0.0015)}"/>
+        <xacro:bolt ang="${pi/2}"    r="${bolt_r}" y="${reflect*(length/2 + 0.0015)}"/>
+        <xacro:bolt ang="${pi}"      r="${bolt_r}" y="${reflect*(length/2 + 0.0015)}"/>
+        <xacro:bolt ang="${3*pi/2}"  r="${bolt_r}" y="${reflect*(length/2 + 0.0015)}"/>
+        <xacro:if value="${cap}">  <!-- magenta hub cap -->
+          <visual>
+            <origin xyz="0 ${reflect*(length/2 + 0.003)} 0" rpy="${pi/2} 0 0"/>
+            <geometry><cylinder radius="0.02" length="0.006"/></geometry>
+            <material name="accent"/>
+          </visual>
+        </xacro:if>
+      </xacro:unless>
+      <xacro:if value="${baked}">
+        <visual><geometry><mesh filename="package://hendbot/meshes/v2/${name}.dae"/></geometry></visual>
+      </xacro:if>
+      <xacro:inertial_cylinder mass="0.02" length="${length}" radius="${radius}">
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+      </xacro:inertial_cylinder>
+    </link>
+    <joint name="${name}_joint" type="continuous">
+      <parent link="${parent}"/>
+      <child link="${name}"/>
+      <origin xyz="${x} ${y} ${z}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+    </joint>
   </xacro:macro>
 
   <!-- ===================== MAIN TRACK (macro) ===================== -->
@@ -156,33 +196,6 @@
         <geometry><mesh filename="package://hendbot/meshes/v2/track_main.stl"/></geometry>
         <material name="rubber"><color rgba="0.20 0.20 0.22 1"/></material>
       </visual>
-      <!-- front and rear sprockets -->
-      <visual>
-        <origin xyz="${track_len/2} 0 0" rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="${sprocket_r - 0.004}" length="${track_w - 0.01}"/></geometry>
-        <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
-      </visual>
-      <visual>
-        <origin xyz="${-track_len/2} 0 0" rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="${sprocket_r - 0.004}" length="${track_w - 0.01}"/></geometry>
-        <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
-      </visual>
-      <!-- road wheels -->
-      <xacro:road_wheel x="${-track_len/4}"/>
-      <xacro:road_wheel x="0"/>
-      <xacro:road_wheel x="${track_len/4}"/>
-      <!-- outer hub caps (magenta accents) -->
-      <visual>
-        <origin xyz="${track_len/2} ${reflect*(track_w/2 - 0.002)} 0" rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="0.022" length="0.006"/></geometry>
-        <material name="accent"><color rgba="1.0 0.12 0.55 1"/></material>
-      </visual>
-      <visual>
-        <origin xyz="${-track_len/2} ${reflect*(track_w/2 - 0.002)} 0" rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="0.022" length="0.006"/></geometry>
-        <material name="accent"><color rgba="1.0 0.12 0.55 1"/></material>
-      </visual>
-
       <!-- collision: box in the middle + cylinder at each end (same idea as the official Gazebo tracked example) -->
     </xacro:unless>
     <xacro:if value="${baked}">
@@ -211,6 +224,22 @@
       <child link="${side}_track"/>
       <origin xyz="0 ${reflect*track_y} 0" rpy="0 0 0"/>
     </joint>
+
+    <xacro:spin_wheel name="${side}_front_sprocket" parent="${side}_track" x="${track_len/2}"  y="0" z="0"
+                      radius="${sprocket_r - 0.004}" length="${track_w - 0.01}" reflect="${reflect}"
+                      bolt_r="0.04" color="metal" cap="true"/>
+    <xacro:spin_wheel name="${side}_rear_sprocket"  parent="${side}_track" x="${-track_len/2}" y="0" z="0"
+                      radius="${sprocket_r - 0.004}" length="${track_w - 0.01}" reflect="${reflect}"
+                      bolt_r="0.04" color="metal" cap="true"/>
+    <xacro:spin_wheel name="${side}_road_wheel_1" parent="${side}_track" x="${-track_len/4}" y="0" z="${-sprocket_r + 0.03}"
+                      radius="0.028" length="${track_w - 0.014}" reflect="${reflect}"
+                      bolt_r="0.017" color="dark" cap="false"/>
+    <xacro:spin_wheel name="${side}_road_wheel_2" parent="${side}_track" x="0" y="0" z="${-sprocket_r + 0.03}"
+                      radius="0.028" length="${track_w - 0.014}" reflect="${reflect}"
+                      bolt_r="0.017" color="dark" cap="false"/>
+    <xacro:spin_wheel name="${side}_road_wheel_3" parent="${side}_track" x="${track_len/4}" y="0" z="${-sprocket_r + 0.03}"
+                      radius="0.028" length="${track_w - 0.014}" reflect="${reflect}"
+                      bolt_r="0.017" color="dark" cap="false"/>
   </xacro:macro>
 
   <xacro:main_track side="left"  reflect="1"/>
@@ -223,16 +252,6 @@
       <visual>
         <geometry><mesh filename="package://hendbot/meshes/v2/track_flipper.stl"/></geometry>
         <material name="rubber"><color rgba="0.20 0.20 0.22 1"/></material>
-      </visual>
-      <visual> <!-- big pulley -->
-        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="${flip_big_r - 0.004}" length="${flip_w - 0.01}"/></geometry>
-        <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
-      </visual>
-      <visual> <!-- small pulley -->
-        <origin xyz="${flip_len} 0 0" rpy="${pi/2} 0 0"/>
-        <geometry><cylinder radius="${flip_small_r - 0.004}" length="${flip_w - 0.01}"/></geometry>
-        <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
       </visual>
       <visual> <!-- side arm plate (magenta) -->
         <origin xyz="${flip_len/2} ${reflect*(flip_w/2 + 0.003)} 0" rpy="0 0 0"/>
@@ -270,6 +289,13 @@
       <limit lower="${flip_stow}" upper="${flip_down}" effort="100" velocity="1.0"/>
       <dynamics damping="0.5" friction="0.0"/>
     </joint>
+
+    <xacro:spin_wheel name="${side}_flipper_big_pulley"   parent="${side}_flipper" x="0" y="0" z="0"
+                      radius="${flip_big_r - 0.004}" length="${flip_w - 0.01}" reflect="${reflect}"
+                      bolt_r="0.045" color="metal" cap="false"/>
+    <xacro:spin_wheel name="${side}_flipper_small_pulley" parent="${side}_flipper" x="${flip_len}" y="0" z="0"
+                      radius="${flip_small_r - 0.004}" length="${flip_w - 0.01}" reflect="${reflect}"
+                      bolt_r="0.024" color="metal" cap="false"/>
   </xacro:macro>
 
   <xacro:flipper side="left"  reflect="1"/>
@@ -374,5 +400,7 @@
 
   <!-- Gazebo Harmonic plugins (tracks, flipper hold, joint states). RViz ignores this part. -->
   <xacro:include filename="hendbot_v2_gazebo.xacro"/>
+  <!-- simulated lidar + depth camera -->
+  <xacro:include filename="hendbot_v2_sensors.xacro"/>
 
 </robot>

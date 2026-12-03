@@ -74,20 +74,89 @@
       <tracks_height>${2*sprocket_r}</tracks_height>
       <steering_efficiency>0.5</steering_efficiency>
       <topic>/cmd_vel</topic>
-      <odom_topic>/odom</odom_topic>
-      <tf_topic>/tf</tf_topic>
+      <!-- Track odometry is kept on its own topics (not used for TF):
+           Gazebo's TrackedVehicle computes odometry from the commanded track speeds,
+           which include the 1/steering_efficiency boost, so while turning it reports
+           about 2x the real rotation -> the whole world seemed to spin in RViz.
+           Kept for a later "track odometry vs ground truth vs IMU+EKF" comparison. -->
+      <odom_topic>/model/hendbot/track_odom</odom_topic>
+      <tf_topic>/model/hendbot/track_tf</tf_topic>
       <frame_id>odom</frame_id>
       <child_frame_id>base_footprint</child_frame_id>
       <odom_publish_frequency>30</odom_publish_frequency>
     </plugin>
 
+    <!-- Ground-truth odometry (the robot's real pose in the simulation) -> /odom and odom->base_footprint TF.
+         3 dimensions = also roll/pitch/z, needed when climbing stairs.
+         Later we can replace this with IMU + EKF to make it realistic. -->
+    <plugin filename="gz-sim-odometry-publisher-system" name="gz::sim::systems::OdometryPublisher">
+      <odom_frame>odom</odom_frame>
+      <robot_base_frame>base_footprint</robot_base_frame>
+      <odom_topic>/odom</odom_topic>
+      <tf_topic>/tf</tf_topic>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <dimensions>3</dimensions>
+    </plugin>
 
-    <!-- publish the flipper angles so RViz shows them -->
+
+    <!-- publish flipper angles + spinning-wheel angles so RViz shows them -->
     <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
       <topic>/joint_states</topic>
       <joint_name>left_flipper_joint</joint_name>
       <joint_name>right_flipper_joint</joint_name>
+      <joint_name>left_front_sprocket_joint</joint_name>
+      <joint_name>left_rear_sprocket_joint</joint_name>
+      <joint_name>left_road_wheel_1_joint</joint_name>
+      <joint_name>left_road_wheel_2_joint</joint_name>
+      <joint_name>left_road_wheel_3_joint</joint_name>
+      <joint_name>left_flipper_big_pulley_joint</joint_name>
+      <joint_name>left_flipper_small_pulley_joint</joint_name>
+      <joint_name>right_front_sprocket_joint</joint_name>
+      <joint_name>right_rear_sprocket_joint</joint_name>
+      <joint_name>right_road_wheel_1_joint</joint_name>
+      <joint_name>right_road_wheel_2_joint</joint_name>
+      <joint_name>right_road_wheel_3_joint</joint_name>
+      <joint_name>right_flipper_big_pulley_joint</joint_name>
+      <joint_name>right_flipper_small_pulley_joint</joint_name>
     </plugin>
   </gazebo>
+
+  <!-- Spinning wheels (visual only): velocity commands in rad/s from scripts/track_wheels.py.
+       Wheels with the same radius share one controller, so 3 groups per side:
+         big   = sprockets + flipper big pulley   (r = sprocket_r)
+         road  = 3 road wheels                    (r = 0.028)
+         small = flipper small pulley             (r = flip_small_r) -->
+  <xacro:macro name="wheel_group" params="side group **joints">
+    <gazebo>
+      <plugin filename="gz-sim-joint-controller-system" name="gz::sim::systems::JointController">
+        <xacro:insert_block name="joints"/>
+        <topic>/wheels/${side}/${group}/cmd_vel</topic>
+        <initial_velocity>0</initial_velocity>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+  <xacro:macro name="side_wheels" params="side">
+    <xacro:wheel_group side="${side}" group="big">
+      <joints>
+        <joint_name>${side}_front_sprocket_joint</joint_name>
+        <joint_name>${side}_rear_sprocket_joint</joint_name>
+        <joint_name>${side}_flipper_big_pulley_joint</joint_name>
+      </joints>
+    </xacro:wheel_group>
+    <xacro:wheel_group side="${side}" group="road">
+      <joints>
+        <joint_name>${side}_road_wheel_1_joint</joint_name>
+        <joint_name>${side}_road_wheel_2_joint</joint_name>
+        <joint_name>${side}_road_wheel_3_joint</joint_name>
+      </joints>
+    </xacro:wheel_group>
+    <xacro:wheel_group side="${side}" group="small">
+      <joints>
+        <joint_name>${side}_flipper_small_pulley_joint</joint_name>
+      </joints>
+    </xacro:wheel_group>
+  </xacro:macro>
+  <xacro:side_wheels side="left"/>
+  <xacro:side_wheels side="right"/>
 
 </robot>

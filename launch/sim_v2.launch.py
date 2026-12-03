@@ -20,13 +20,14 @@ def generate_launch_description():
     xacro_file = os.path.join(pkg, 'description', 'hendbot_v2.urdf.xacro')
     world_file = os.path.join(pkg, 'worlds', 'hendbot_empty.sdf')
     bridge_file = os.path.join(pkg, 'config', 'gz_bridge_v2.yaml')
-    rviz_file = os.path.join(pkg, 'config', 'view_bot.rviz')
+    rviz_file = os.path.join(pkg, 'config', 'sim_v2.rviz')
 
     use_rviz = LaunchConfiguration('rviz')
     robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
 
     return LaunchDescription([
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('verbose', default_value='3', description='Gazebo log level 0-4'),
 
         # let Gazebo find package://hendbot/meshes/...
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.dirname(pkg)),
@@ -39,7 +40,8 @@ def generate_launch_description():
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(
                 get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),
-            launch_arguments={'gz_args': f'-r -v 3 {world_file}', 'on_exit_shutdown': 'true'}.items()),
+            launch_arguments={'gz_args': ['-r -v ', LaunchConfiguration('verbose'), f' {world_file}'],
+                              'on_exit_shutdown': 'true'}.items()),
 
         # 3) spawn the robot from /robot_description
         Node(package='ros_gz_sim', executable='create', output='screen',
@@ -49,7 +51,11 @@ def generate_launch_description():
         Node(package='ros_gz_bridge', executable='parameter_bridge', output='screen',
              parameters=[{'config_file': bridge_file}]),
 
-        # 5) RViz
+        # 5) spin sprockets / road wheels / pulleys from belt speed (visual only)
+        Node(package='hendbot', executable='track_wheels.py', output='screen',
+             parameters=[{'use_sim_time': True}]),
+
+        # 6) RViz
         Node(package='rviz2', executable='rviz2', condition=IfCondition(use_rviz),
              arguments=['-d', rviz_file, '-f', 'odom'],
              parameters=[{'use_sim_time': True}]),
