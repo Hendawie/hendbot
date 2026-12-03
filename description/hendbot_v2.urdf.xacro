@@ -1,0 +1,371 @@
+<?xml version="1.0"?>
+<!--
+  hendbot v2 - tracked robot with two front flippers (tank style)
+  All sizes are in meters / kg. Change a number here and the whole robot follows.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="hendbot">
+
+  <xacro:include filename="inertial_macros.xacro" />
+
+  <!-- baked:=true  -> each link uses ONE colored .dae mesh (what RViz/Gazebo show)
+       baked:=false -> the simple parts below (used by tools/bake_dae.py to regenerate the .dae files) -->
+  <xacro:arg name="baked" default="true"/>
+  <xacro:property name="baked" value="$(arg baked)"/>
+
+  <!-- ===================== DIMENSIONS ===================== -->
+  <!-- main tracks -->
+  <xacro:property name="track_len"     value="0.36"/>   <!-- distance between front and rear sprocket centers -->
+  <xacro:property name="sprocket_r"    value="0.065"/>  <!-- sprocket radius = track axle height above ground -->
+  <xacro:property name="track_w"       value="0.07"/>   <!-- track width -->
+  <xacro:property name="track_y"       value="0.165"/>  <!-- track center distance from robot center -->
+  <xacro:property name="track_mass"    value="2.0"/>
+
+  <!-- hull (body) -->
+  <xacro:property name="hull_len"      value="0.40"/>
+  <xacro:property name="hull_w"        value="0.23"/>
+  <xacro:property name="hull_h"        value="0.10"/>
+  <xacro:property name="hull_z"        value="0.035"/>  <!-- hull center height above the track axles -->
+  <xacro:property name="hull_mass"     value="8.0"/>
+
+  <!-- front flippers -->
+  <xacro:property name="flip_len"      value="0.22"/>   <!-- distance between big and small pulley centers -->
+  <xacro:property name="flip_big_r"    value="0.065"/>
+  <xacro:property name="flip_small_r"  value="0.035"/>
+  <xacro:property name="flip_w"        value="0.05"/>
+  <xacro:property name="flip_gap"      value="0.006"/>  <!-- gap between main track and flipper -->
+  <xacro:property name="flip_mass"     value="0.8"/>
+
+  <!-- lidar -->
+  <xacro:property name="lidar_x"       value="-0.04"/>
+  <xacro:property name="lidar_r"       value="0.04"/>
+  <xacro:property name="lidar_h"       value="0.045"/>
+
+  <xacro:property name="flip_y" value="${track_w/2 + flip_gap + flip_w/2}"/>
+
+  <!-- ===================== COLORS ===================== -->
+  <material name="olive">   <color rgba="0.29 0.33 0.20 1"/> </material>
+  <material name="rubber">  <color rgba="0.20 0.20 0.22 1"/> </material>
+  <material name="metal">   <color rgba="0.70 0.72 0.75 1"/> </material>
+  <material name="dark">    <color rgba="0.30 0.31 0.34 1"/> </material>
+  <material name="accent">  <color rgba="1.0 0.12 0.55 1"/> </material>  <!-- neon magenta -->
+  <material name="red">     <color rgba="0.85 0.10 0.10 1"/> </material>
+  <material name="graphite"><color rgba="0.30 0.32 0.36 1"/> </material>
+  <material name="shell">   <color rgba="0.93 0.94 0.96 1"/> </material>
+  <material name="cyan">    <color rgba="0.0 0.95 1.0 1"/> </material>
+  <material name="glass">   <color rgba="0.04 0.06 0.09 1"/> </material>
+  <material name="alu">     <color rgba="0.62 0.64 0.67 1"/> </material>
+
+  <!-- ===================== BASE ===================== -->
+  <link name="base_footprint"/>
+
+  <link name="base_link"/>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 ${sprocket_r}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ===================== HULL ===================== -->
+  <!-- futuristic curved hull (mesh made by tools/make_body_meshes.py, drawn in base_link coordinates) -->
+  <link name="hull_link">
+    <xacro:unless value="${baked}">
+      <visual>
+      <geometry><mesh filename="package://hendbot/meshes/v2/hull.stl"/></geometry>
+      <material name="graphite"><color rgba="0.30 0.32 0.36 1"/></material>
+    </visual>
+    <visual> <!-- top shell (second color) -->
+      <geometry><mesh filename="package://hendbot/meshes/v2/hull_top.stl"/></geometry>
+      <material name="shell"><color rgba="0.93 0.94 0.96 1"/></material>
+    </visual>
+    <!-- cyan light strips along the top edges -->
+    <visual>
+      <origin xyz="-0.04 0.182 0.131"/>
+      <geometry><box size="0.22 0.007 0.008"/></geometry>
+      <material name="cyan"><color rgba="0.0 0.95 1.0 1"/></material>
+    </visual>
+    <visual>
+      <origin xyz="-0.04 -0.182 0.131"/>
+      <geometry><box size="0.22 0.007 0.008"/></geometry>
+      <material name="cyan"><color rgba="0.0 0.95 1.0 1"/></material>
+    </visual>
+    <!-- front light bar -->
+    <visual>
+      <origin xyz="0.247 0 0.078"/>
+      <geometry><box size="0.008 0.16 0.012"/></geometry>
+      <material name="cyan"><color rgba="0.0 0.95 1.0 1"/></material>
+    </visual>
+    <!-- rear light bar (magenta) -->
+    <visual>
+      <origin xyz="-0.242 0 0.088"/>
+      <geometry><box size="0.008 0.15 0.012"/></geometry>
+      <material name="accent"><color rgba="1.0 0.12 0.55 1"/></material>
+    </visual>
+    <!-- magenta accents on the fenders -->
+    <visual>
+      <origin xyz="-0.05 0.204 0.097"/>
+      <geometry><box size="0.20 0.005 0.010"/></geometry>
+      <material name="accent"><color rgba="1.0 0.12 0.55 1"/></material>
+    </visual>
+    <visual>
+      <origin xyz="-0.05 -0.204 0.097"/>
+      <geometry><box size="0.20 0.005 0.010"/></geometry>
+      <material name="accent"><color rgba="1.0 0.12 0.55 1"/></material>
+    </visual>
+    <!-- rear hatch -->
+    <visual>
+      <origin xyz="-0.15 0 0.146"/>
+      <geometry><cylinder radius="0.035" length="0.006"/></geometry>
+      <material name="dark"><color rgba="0.30 0.31 0.34 1"/></material>
+    </visual>
+    </xacro:unless>
+    <xacro:if value="${baked}">
+      <visual><geometry><mesh filename="package://hendbot/meshes/v2/hull_link.dae"/></geometry></visual>
+    </xacro:if>
+
+    <collision>
+      <origin xyz="0 0 ${hull_z}"/>
+      <geometry><box size="${hull_len} ${hull_w} ${hull_h}"/></geometry>
+    </collision>
+    <xacro:inertial_box mass="${hull_mass}" x="${hull_len}" y="${hull_w}" z="${hull_h}">
+      <origin xyz="0 0 ${hull_z}" rpy="0 0 0"/>
+    </xacro:inertial_box>
+  </link>
+  <joint name="hull_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="hull_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <xacro:macro name="road_wheel" params="x">
+    <visual>
+      <origin xyz="${x} 0 ${-sprocket_r + 0.03}" rpy="${pi/2} 0 0"/>
+      <geometry><cylinder radius="0.028" length="${track_w - 0.014}"/></geometry>
+      <material name="dark"><color rgba="0.30 0.31 0.34 1"/></material>
+    </visual>
+  </xacro:macro>
+
+  <!-- ===================== MAIN TRACK (macro) ===================== -->
+  <xacro:macro name="main_track" params="side reflect">
+    <link name="${side}_track">
+      <!-- rubber belt with treads -->
+      <xacro:unless value="${baked}">
+      <visual>
+        <geometry><mesh filename="package://hendbot/meshes/v2/track_main.stl"/></geometry>
+        <material name="rubber"><color rgba="0.20 0.20 0.22 1"/></material>
+      </visual>
+      <!-- front and rear sprockets -->
+      <visual>
+        <origin xyz="${track_len/2} 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${sprocket_r - 0.004}" length="${track_w - 0.01}"/></geometry>
+        <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
+      </visual>
+      <visual>
+        <origin xyz="${-track_len/2} 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${sprocket_r - 0.004}" length="${track_w - 0.01}"/></geometry>
+        <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
+      </visual>
+      <!-- road wheels -->
+      <xacro:road_wheel x="${-track_len/4}"/>
+      <xacro:road_wheel x="0"/>
+      <xacro:road_wheel x="${track_len/4}"/>
+      <!-- outer hub caps (magenta accents) -->
+      <visual>
+        <origin xyz="${track_len/2} ${reflect*(track_w/2 - 0.002)} 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="0.022" length="0.006"/></geometry>
+        <material name="accent"><color rgba="1.0 0.12 0.55 1"/></material>
+      </visual>
+      <visual>
+        <origin xyz="${-track_len/2} ${reflect*(track_w/2 - 0.002)} 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="0.022" length="0.006"/></geometry>
+        <material name="accent"><color rgba="1.0 0.12 0.55 1"/></material>
+      </visual>
+
+      <!-- collision: box in the middle + cylinder at each end (same idea as the official Gazebo tracked example) -->
+    </xacro:unless>
+    <xacro:if value="${baked}">
+      <visual><geometry><mesh filename="package://hendbot/meshes/v2/${side}_track.dae"/></geometry></visual>
+    </xacro:if>
+
+    <collision>
+        <geometry><box size="${track_len} ${track_w} ${2*sprocket_r}"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="${track_len/2} 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${sprocket_r}" length="${track_w}"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="${-track_len/2} 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${sprocket_r}" length="${track_w}"/></geometry>
+      </collision>
+
+      <xacro:inertial_box mass="${track_mass}" x="${track_len + 2*sprocket_r}" y="${track_w}" z="${2*sprocket_r}">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <joint name="${side}_track_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${side}_track"/>
+      <origin xyz="0 ${reflect*track_y} 0" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:main_track side="left"  reflect="1"/>
+  <xacro:main_track side="right" reflect="-1"/>
+
+  <!-- ===================== FRONT FLIPPER (macro) ===================== -->
+  <xacro:macro name="flipper" params="side reflect">
+    <link name="${side}_flipper">
+      <xacro:unless value="${baked}">
+      <visual>
+        <geometry><mesh filename="package://hendbot/meshes/v2/track_flipper.stl"/></geometry>
+        <material name="rubber"><color rgba="0.20 0.20 0.22 1"/></material>
+      </visual>
+      <visual> <!-- big pulley -->
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${flip_big_r - 0.004}" length="${flip_w - 0.01}"/></geometry>
+        <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
+      </visual>
+      <visual> <!-- small pulley -->
+        <origin xyz="${flip_len} 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${flip_small_r - 0.004}" length="${flip_w - 0.01}"/></geometry>
+        <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
+      </visual>
+      <visual> <!-- side arm plate (magenta) -->
+        <origin xyz="${flip_len/2} ${reflect*(flip_w/2 + 0.003)} 0" rpy="0 0 0"/>
+        <geometry><box size="${flip_len} 0.006 ${flip_small_r + 0.01}"/></geometry>
+        <material name="accent"><color rgba="1.0 0.12 0.55 1"/></material>
+      </visual>
+    </xacro:unless>
+    <xacro:if value="${baked}">
+      <visual><geometry><mesh filename="package://hendbot/meshes/v2/${side}_flipper.dae"/></geometry></visual>
+    </xacro:if>
+
+    <collision>
+        <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${flip_big_r}" length="${flip_w}"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="${flip_len} 0 0" rpy="${pi/2} 0 0"/>
+        <geometry><cylinder radius="${flip_small_r}" length="${flip_w}"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="${flip_len/2} 0 0" rpy="0 0 0"/>
+        <geometry><box size="${flip_len} ${flip_w} ${flip_big_r + flip_small_r}"/></geometry>
+      </collision>
+
+      <xacro:inertial_box mass="${flip_mass}" x="${flip_len + flip_big_r + flip_small_r}" y="${flip_w}" z="${flip_big_r + flip_small_r}">
+        <origin xyz="${flip_len/2} 0 0" rpy="0 0 0"/>
+      </xacro:inertial_box>
+    </link>
+
+    <joint name="${side}_flipper_joint" type="revolute">
+      <parent link="${side}_track"/>
+      <child link="${side}_flipper"/>
+      <origin xyz="${track_len/2} ${reflect*flip_y} 0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${-pi}" upper="${pi}" effort="100" velocity="1.0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:flipper side="left"  reflect="1"/>
+  <xacro:flipper side="right" reflect="-1"/>
+
+  <!-- ===================== LIDAR (RPLidar A1 style) ===================== -->
+  <!-- laser_frame = center of the spinning head -->
+  <link name="laser_frame">
+    <xacro:unless value="${baked}">
+      <visual> <!-- base -->
+      <origin xyz="-0.0135 0 -0.045"/>
+      <geometry><mesh filename="package://hendbot/meshes/v2/lidar_base.stl"/></geometry>
+      <material name="dark"><color rgba="0.30 0.31 0.34 1"/></material>
+    </visual>
+    <visual> <!-- spinning head -->
+      <geometry><cylinder radius="0.0355" length="0.024"/></geometry>
+      <material name="rubber"><color rgba="0.20 0.20 0.22 1"/></material>
+    </visual>
+    <visual> <!-- optical window -->
+      <geometry><cylinder radius="0.0362" length="0.008"/></geometry>
+      <material name="glass"><color rgba="0.04 0.06 0.09 1"/></material>
+    </visual>
+    <visual> <!-- riser plate -->
+      <origin xyz="-0.0135 0 -0.055"/>
+      <geometry><box size="0.07 0.05 0.02"/></geometry>
+      <material name="dark"><color rgba="0.30 0.31 0.34 1"/></material>
+    </visual>
+    </xacro:unless>
+    <xacro:if value="${baked}">
+      <visual><geometry><mesh filename="package://hendbot/meshes/v2/laser_frame.dae"/></geometry></visual>
+    </xacro:if>
+
+    <collision>
+      <origin xyz="-0.0135 0 -0.0285"/>
+      <geometry><box size="0.097 0.07 0.057"/></geometry>
+    </collision>
+    <xacro:inertial_box mass="0.19" x="0.097" y="0.07" z="0.057">
+      <origin xyz="-0.0135 0 -0.0285" rpy="0 0 0"/>
+    </xacro:inertial_box>
+  </link>
+  <joint name="laser_joint" type="fixed">
+    <parent link="hull_link"/>
+    <child link="laser_frame"/>
+    <origin xyz="${lidar_x} 0 0.21" rpy="0 0 0"/>  <!-- deck top 0.145 + riser 0.02 + base 0.033 + half head 0.012 -->
+  </joint>
+
+  <xacro:macro name="cam_lens" params="y">
+    <visual>
+      <origin xyz="0.0138 ${y} 0" rpy="0 ${pi/2} 0"/>
+      <geometry><cylinder radius="0.0045" length="0.002"/></geometry>
+      <material name="metal"><color rgba="0.70 0.72 0.75 1"/></material>
+    </visual>
+  </xacro:macro>
+
+  <!-- ===================== DEPTH CAMERA (RealSense D435 style) ===================== -->
+  <link name="camera_link">
+    <xacro:unless value="${baked}">
+      <visual> <!-- aluminium body with rounded ends -->
+      <geometry><box size="0.025 0.065 0.025"/></geometry>
+      <material name="alu"><color rgba="0.62 0.64 0.67 1"/></material>
+    </visual>
+    <visual>
+      <origin xyz="0 0.0325 0"/>
+      <geometry><cylinder radius="0.0125" length="0.025"/></geometry>
+      <material name="alu"><color rgba="0.62 0.64 0.67 1"/></material>
+    </visual>
+    <visual>
+      <origin xyz="0 -0.0325 0"/>
+      <geometry><cylinder radius="0.0125" length="0.025"/></geometry>
+      <material name="alu"><color rgba="0.62 0.64 0.67 1"/></material>
+    </visual>
+    <visual> <!-- black front glass -->
+      <origin xyz="0.0126 0 0"/>
+      <geometry><box size="0.002 0.08 0.018"/></geometry>
+      <material name="glass"><color rgba="0.04 0.06 0.09 1"/></material>
+    </visual>
+    <xacro:cam_lens y="-0.03"/>
+    <xacro:cam_lens y="-0.012"/>
+    <xacro:cam_lens y="0.03"/>
+    <visual> <!-- bracket -->
+      <origin xyz="-0.004 0 -0.02"/>
+      <geometry><box size="0.02 0.03 0.016"/></geometry>
+      <material name="dark"><color rgba="0.30 0.31 0.34 1"/></material>
+    </visual>
+    </xacro:unless>
+    <xacro:if value="${baked}">
+      <visual><geometry><mesh filename="package://hendbot/meshes/v2/camera_link.dae"/></geometry></visual>
+    </xacro:if>
+
+    <collision>
+      <geometry><box size="0.025 0.09 0.025"/></geometry>
+    </collision>
+    <xacro:inertial_box mass="0.072" x="0.025" y="0.09" z="0.025">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:inertial_box>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="hull_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0.17 0 0.148" rpy="0 0 0"/>
+  </joint>
+
+</robot>
