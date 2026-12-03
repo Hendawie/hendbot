@@ -12,16 +12,22 @@
   gz_type_name: "gz.msgs.Twist"
   direction: ROS_TO_GZ
 
-- ros_topic_name: "/odom"             # where the robot thinks it is
-  gz_topic_name: "/odom"
+- ros_topic_name: "/imu"              # IMU: orientation, angular velocity, acceleration (100 Hz)
+  gz_topic_name: "/imu"
+  ros_type_name: "sensor_msgs/msg/Imu"
+  gz_type_name: "gz.msgs.IMU"
+  direction: GZ_TO_ROS
+
+- ros_topic_name: "/track/odom"       # odometry from the track speeds (input of the EKF)
+  gz_topic_name: "/model/hendbot/track_odom"
   ros_type_name: "nav_msgs/msg/Odometry"
   gz_type_name: "gz.msgs.Odometry"
   direction: GZ_TO_ROS
 
-- ros_topic_name: "/tf"               # odom -> base_footprint transform
-  gz_topic_name: "/tf"
-  ros_type_name: "tf2_msgs/msg/TFMessage"
-  gz_type_name: "gz.msgs.Pose_V"
+- ros_topic_name: "/ground_truth/odom"   # real pose, only to compare in RViz
+  gz_topic_name: "/ground_truth/odom"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
   direction: GZ_TO_ROS
 
 - ros_topic_name: "/joint_states"     # flipper angles -> robot_state_publisher

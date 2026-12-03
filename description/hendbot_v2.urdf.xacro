@@ -411,9 +411,18 @@
     <origin xyz="0.17 0 0.148" rpy="0 0 0"/>
   </joint>
 
+  <!-- ===================== IMU ===================== -->
+  <!-- small IMU board in the middle of the hull (no visual, it is inside) -->
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0 0 ${hull_z}" rpy="0 0 0"/>
+  </joint>
+
   <!-- Gazebo Harmonic plugins (tracks, flipper hold, joint states). RViz ignores this part. -->
   <xacro:include filename="hendbot_v2_gazebo.xacro"/>
-  <!-- simulated lidar + depth camera -->
+  <!-- simulated lidar + depth camera + IMU -->
   <xacro:include filename="hendbot_v2_sensors.xacro"/>
 
 </robot>

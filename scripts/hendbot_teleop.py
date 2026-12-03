@@ -4,7 +4,7 @@
 Input : /joy  (sensor_msgs/Joy) from  `ros2 run joy joy_node`  (USB or Bluetooth)
         (game_controller_node sent PS4 buttons but no stick/trigger values on Hend's PC,
         so we use joy_node; its numbers depend on the pad -> all indexes are parameters.)
-        /odom (nav_msgs/Odometry) -> robot pitch, used by stair-assist
+        /imu  (sensor_msgs/Imu) -> robot pitch, used by stair-assist
 Output: /cmd_vel              (geometry_msgs/Twist)  -> tracks
         /flipper/left/cmd_pos  (std_msgs/Float64, rad) -> left flipper angle
         /flipper/right/cmd_pos (std_msgs/Float64, rad) -> right flipper angle
@@ -36,9 +36,8 @@ import math
 
 import rclpy
 from geometry_msgs.msg import Twist
-from nav_msgs.msg import Odometry
 from rclpy.node import Node
-from sensor_msgs.msg import Joy
+from sensor_msgs.msg import Imu, Joy
 from std_msgs.msg import Float64
 
 # PS4 (DualShock 4) layout seen by joy_node on Ubuntu 24.04 (checked with `ros2 topic echo /joy`)
@@ -85,7 +84,7 @@ class HendbotTeleop(Node):
         self.flip_pub = {side: self.create_publisher(Float64, f'/flipper/{side}/cmd_pos', 10)
                          for side in ('left', 'right')}
         self.create_subscription(Joy, '/joy', self.on_joy, 10)
-        self.create_subscription(Odometry, '/odom', self.on_odom, 10)
+        self.create_subscription(Imu, '/imu', self.on_imu, 10)
 
         self.flip = {'left': 0.0, 'right': 0.0}  # commanded flipper angles (rad)
         self.joy = None
@@ -95,7 +94,7 @@ class HendbotTeleop(Node):
         self.ang = 0.0
         self.driving = False
         self.assist = False
-        self.nose_up = None  # robot pitch, nose up = positive (rad); None until /odom arrives
+        self.nose_up = None  # robot pitch, nose up = positive (rad); None until /imu arrives
 
         self.start_time = self.get_clock().now()
         self.period = 0.05  # 20 Hz
@@ -118,8 +117,8 @@ class HendbotTeleop(Node):
         self.joy = msg
         self.last_joy_time = self.get_clock().now()
 
-    def on_odom(self, msg):
-        q = msg.pose.pose.orientation
+    def on_imu(self, msg):
+        q = msg.orientation
         # ROS pitch is positive when the nose goes DOWN, so flip the sign
         sin_pitch = max(-1.0, min(1.0, 2.0 * (q.w * q.y - q.z * q.x)))
         self.nose_up = -math.asin(sin_pitch)

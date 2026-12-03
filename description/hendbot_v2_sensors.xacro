@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <!--
   hendbot v2 - simulated sensors for Gazebo Harmonic (ignored by RViz).
-  Needs the Sensors system in the world (worlds/hendbot_empty.sdf has it).
+  Needs the Sensors system (lidar, camera) and the Imu system (IMU) in the world.
 -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro">
 
@@ -66,6 +66,29 @@
           </clip>
         </depth_camera>
       </camera>
+    </sensor>
+  </gazebo>
+
+  <!-- ============ IMU (BNO055 / MPU-6050 style): orientation + angular velocity + acceleration ============ -->
+  <!-- Publishes /imu at 100 Hz. Noise numbers are typical for a cheap MEMS IMU. -->
+  <gazebo reference="imu_link">
+    <sensor name="imu" type="imu">
+      <topic>/imu</topic>
+      <gz_frame_id>imu_link</gz_frame_id>
+      <update_rate>100</update_rate>
+      <always_on>true</always_on>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev><bias_mean>0.0005</bias_mean></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev><bias_mean>0.0005</bias_mean></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.002</stddev><bias_mean>0.0005</bias_mean></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.02</stddev></noise></z>
+        </linear_acceleration>
+      </imu>
     </sensor>
   </gazebo>
 

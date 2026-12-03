@@ -23,6 +23,7 @@ def generate_launch_description():
     xacro_file = os.path.join(pkg, 'description', 'hendbot_v2.urdf.xacro')
     bridge_file = os.path.join(pkg, 'config', 'gz_bridge_v2.yaml')
     rviz_file = os.path.join(pkg, 'config', 'sim_v2.rviz')
+    ekf_file = os.path.join(pkg, 'config', 'ekf.yaml')
 
     use_rviz = LaunchConfiguration('rviz')
     use_joy = LaunchConfiguration('joystick')
@@ -61,11 +62,16 @@ def generate_launch_description():
         Node(package='hendbot', executable='track_wheels.py', output='screen',
              parameters=[{'use_sim_time': True}]),
 
-        # 6) PS4 controller: joy_node reads the pad -> /joy, hendbot_teleop turns it into /cmd_vel + flipper angles
+        # 6) EKF: IMU + track odometry -> /odom and TF odom -> base_footprint
+        Node(package='robot_localization', executable='ekf_node', name='ekf_filter_node', output='screen',
+             parameters=[ekf_file, {'use_sim_time': True}],
+             remappings=[('odometry/filtered', '/odom')]),
+
+        # 7) PS4 controller: joy_node reads the pad -> /joy, hendbot_teleop turns it into /cmd_vel + flipper angles
         Node(package='joy', executable='joy_node', output='screen', condition=IfCondition(use_joy)),
         Node(package='hendbot', executable='hendbot_teleop.py', output='screen', condition=IfCondition(use_joy)),
 
-        # 7) RViz
+        # 8) RViz
         Node(package='rviz2', executable='rviz2', condition=IfCondition(use_rviz),
              arguments=['-d', rviz_file, '-f', 'odom'],
              parameters=[{'use_sim_time': True}]),
