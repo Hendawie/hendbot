@@ -5,6 +5,7 @@ Input : /joy  (sensor_msgs/Joy) from  `ros2 run joy joy_node`  (USB or Bluetooth
         (game_controller_node sent PS4 buttons but no stick/trigger values on Hend's PC,
         so we use joy_node; its numbers depend on the pad -> all indexes are parameters.)
         /imu  (sensor_msgs/Imu) -> robot pitch, used by stair-assist
+        /scan (sensor_msgs/LaserScan) -> bumper guard: slows down and stops before hitting a wall
 Output: /cmd_vel              (geometry_msgs/Twist)  -> tracks
         /flipper/left/cmd_pos  (std_msgs/Float64, rad) -> left flipper angle
         /flipper/right/cmd_pos (std_msgs/Float64, rad) -> right flipper angle
@@ -26,6 +27,11 @@ PS4 layout
                               nose down    -> flippers flat (touch the lower steps, no nose-dive)
                               Any manual flipper input switches stair assist off.
 
+Bumper guard: the lidar measures the free space in front of / behind the robot; the speed is
+reduced inside 0.5 m and becomes 0 at 8 cm, so the tracks never keep spinning against a wall
+(spinning tracks = the odometry thinks the robot moves = the EKF and the SLAM map get corrupted).
+It is OFF while stair assist is ON (the lidar sees the stair risers as a wall).
+
 Flipper angle: positive = down, negative = up/back (joint axis +Y in hendbot_v2.urdf.xacro).
 Needs joy_node running (sim_v2.launch.py starts it); if /joy is silent for 2 s this node prints a warning.
 
@@ -37,7 +43,8 @@ import math
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
-from sensor_msgs.msg import Imu, Joy
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Imu, Joy, LaserScan
 from std_msgs.msg import Float64
 
 # PS4 (DualShock 4) layout seen by joy_node on Ubuntu 24.04 (checked with `ros2 topic echo /joy`)
@@ -68,6 +75,14 @@ class HendbotTeleop(Node):
         # stair assist
         self.assist_ready = self.declare_parameter('assist_ready', math.radians(-35)).value  # flippers on flat ground
         self.assist_tilt = self.declare_parameter('assist_tilt', math.radians(8)).value      # pitch that means "on stairs"
+        # bumper guard (lidar)
+        self.guard_on = self.declare_parameter('bumper_guard', True).value
+        self.guard_stop = self.declare_parameter('guard_stop', 0.08).value   # m of free space -> speed 0
+        self.guard_slow = self.declare_parameter('guard_slow', 0.50).value   # m of free space -> start slowing
+        self.lidar_x = -0.04        # lidar position from the robot center (hendbot_v2.urdf.xacro)
+        self.front_x = 0.435        # robot tip with flippers flat (track end + flipper)
+        self.rear_x = -0.245        # rear sprocket edge
+        self.half_w = 0.28          # half width incl. a little margin
         # controller layout
         m = {name: self.declare_parameter(name, value).value for name, value in DEFAULTS.items()}
         self.axis_linear, self.axis_angular = m['axis_linear'], m['axis_angular']
@@ -85,6 +100,8 @@ class HendbotTeleop(Node):
                          for side in ('left', 'right')}
         self.create_subscription(Joy, '/joy', self.on_joy, 10)
         self.create_subscription(Imu, '/imu', self.on_imu, 10)
+        self.create_subscription(LaserScan, '/scan', self.on_scan, qos_profile_sensor_data)
+        self.free_front = self.free_back = float('inf')
 
         self.flip = {'left': 0.0, 'right': 0.0}  # commanded flipper angles (rad)
         self.joy = None
@@ -123,6 +140,31 @@ class HendbotTeleop(Node):
         sin_pitch = max(-1.0, min(1.0, 2.0 * (q.w * q.y - q.z * q.x)))
         self.nose_up = -math.asin(sin_pitch)
 
+    def on_scan(self, msg):
+        """free space in front of the robot tip and behind its tail (m)"""
+        front = back = float('inf')
+        a = msg.angle_min
+        for r in msg.ranges:
+            if msg.range_min < r < msg.range_max:
+                x = self.lidar_x + r * math.cos(a)
+                y = r * math.sin(a)
+                if abs(y) < self.half_w:
+                    if x > self.front_x:
+                        front = min(front, x - self.front_x)
+                    elif x < self.rear_x:
+                        back = min(back, self.rear_x - x)
+            a += msg.angle_increment
+        self.free_front, self.free_back = front, back
+
+    def guard_limit(self, target):
+        if not self.guard_on or self.assist or target == 0.0:
+            return target
+        free = self.free_front if target > 0 else self.free_back
+        scale = min(1.0, max(0.0, (free - self.guard_stop) / (self.guard_slow - self.guard_stop)))
+        if scale < 1.0:
+            self.get_logger().info('bumper guard: obstacle close, slowing down', throttle_duration_sec=3.0)
+        return target * scale
+
     # ---------- main loop ----------
     def update(self):
         # nothing from the controller for 2 s -> say why, instead of silently doing nothing
@@ -141,7 +183,7 @@ class HendbotTeleop(Node):
             return
 
         # --- tracks: ramp towards the stick target, so the tracks never jerk the robot ---
-        target_lin = self.stick(self.axis_linear) * self.max_linear
+        target_lin = self.guard_limit(self.stick(self.axis_linear) * self.max_linear)
         target_ang = self.stick(self.axis_angular) * self.max_angular
         self.lin = self.ramp(self.lin, target_lin, self.accel_linear)
         self.ang = self.ramp(self.ang, target_ang, self.accel_angular)

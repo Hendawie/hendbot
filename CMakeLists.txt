@@ -41,6 +41,7 @@ install(
 install(PROGRAMS
   scripts/track_wheels.py
   scripts/hendbot_teleop.py
+  scripts/scan_filter.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

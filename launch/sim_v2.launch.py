@@ -1,6 +1,9 @@
 """hendbot v2 in Gazebo Harmonic: world + robot + ROS<->Gazebo bridge + RViz.
 
-Worlds (in worlds/):  world:=hendbot_empty.sdf (default)  or  world:=hendbot_stairs.sdf
+Worlds (in worlds/):  world:=hendbot_empty.sdf (default), hendbot_stairs.sdf, hendbot_arena.sdf
+
+SLAM (2D map with the lidar):  slam:=true   e.g.
+  ros2 launch hendbot sim_v2.launch.py world:=hendbot_arena.sdf slam:=true
 
 PS4 controller: joy_node + hendbot_teleop start with the sim (joystick:=false to skip them,
 e.g. on camera when each node is started by hand in its own terminal).
@@ -13,7 +16,8 @@ from launch import LaunchDescription
 from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
+from launch.substitutions import (AndSubstitution, Command, LaunchConfiguration, NotSubstitution,
+                                  PathJoinSubstitution)
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -24,15 +28,19 @@ def generate_launch_description():
     bridge_file = os.path.join(pkg, 'config', 'gz_bridge_v2.yaml')
     rviz_file = os.path.join(pkg, 'config', 'sim_v2.rviz')
     ekf_file = os.path.join(pkg, 'config', 'ekf.yaml')
+    slam_file = os.path.join(pkg, 'config', 'slam.yaml')
+    rviz_slam_file = os.path.join(pkg, 'config', 'sim_v2_slam.rviz')
 
     use_rviz = LaunchConfiguration('rviz')
     use_joy = LaunchConfiguration('joystick')
+    use_slam = LaunchConfiguration('slam')
     world_file = PathJoinSubstitution([pkg, 'worlds', LaunchConfiguration('world')])
     robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
 
     return LaunchDescription([
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('joystick', default_value='true', description='start joy_node + hendbot_teleop'),
+        DeclareLaunchArgument('slam', default_value='false', description='2D SLAM with slam_toolbox'),
         DeclareLaunchArgument('world', default_value='hendbot_empty.sdf', description='world file in worlds/'),
         DeclareLaunchArgument('verbose', default_value='3', description='Gazebo log level 0-4'),
 
@@ -71,8 +79,21 @@ def generate_launch_description():
         Node(package='joy', executable='joy_node', output='screen', condition=IfCondition(use_joy)),
         Node(package='hendbot', executable='hendbot_teleop.py', output='screen', condition=IfCondition(use_joy)),
 
-        # 8) RViz
-        Node(package='rviz2', executable='rviz2', condition=IfCondition(use_rviz),
-             arguments=['-d', rviz_file, '-f', 'odom'],
-             parameters=[{'use_sim_time': True}]),
+        # 8) SLAM (optional): only level scans (scan_filter: /scan -> /scan_level) -> slam_toolbox
+        #    -> /map + TF map -> odom (fixes the EKF drift in x, y, yaw)
+        Node(package='hendbot', executable='scan_filter.py', output='screen',
+             parameters=[{'use_sim_time': True}], condition=IfCondition(use_slam)),
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(os.path.join(
+                get_package_share_directory('slam_toolbox'), 'launch', 'online_async_launch.py')),
+            launch_arguments={'slam_params_file': slam_file, 'use_sim_time': 'true'}.items(),
+            condition=IfCondition(use_slam)),
+
+        # 9) RViz: fixed frame odom, or map when SLAM is on
+        Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_file, '-f', 'odom'],
+             parameters=[{'use_sim_time': True}],
+             condition=IfCondition(AndSubstitution(use_rviz, NotSubstitution(use_slam)))),
+        Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_slam_file, '-f', 'map'],
+             parameters=[{'use_sim_time': True}],
+             condition=IfCondition(AndSubstitution(use_rviz, use_slam))),
     ])
