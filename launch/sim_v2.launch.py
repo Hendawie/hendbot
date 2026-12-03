@@ -5,6 +5,9 @@ Worlds (in worlds/):  world:=hendbot_empty.sdf (default), hendbot_stairs.sdf, he
 SLAM (2D map with the lidar):  slam:=true   e.g.
   ros2 launch hendbot sim_v2.launch.py world:=hendbot_arena.sdf slam:=true
 
+Slip detector: on by default; slip_detector:=false (or live: ros2 param set /slip_detector enabled false)
+shows the old behaviour - spinning tracks against a wall drag the map along.
+
 PS4 controller: joy_node + hendbot_teleop start with the sim (joystick:=false to skip them,
 e.g. on camera when each node is started by hand in its own terminal).
 Keyboard instead:  ros2 run teleop_twist_keyboard teleop_twist_keyboard
@@ -34,6 +37,7 @@ def generate_launch_description():
     use_rviz = LaunchConfiguration('rviz')
     use_joy = LaunchConfiguration('joystick')
     use_slam = LaunchConfiguration('slam')
+    use_slip = LaunchConfiguration('slip_detector')
     world_file = PathJoinSubstitution([pkg, 'worlds', LaunchConfiguration('world')])
     robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
 
@@ -41,6 +45,8 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('joystick', default_value='true', description='start joy_node + hendbot_teleop'),
         DeclareLaunchArgument('slam', default_value='false', description='2D SLAM with slam_toolbox'),
+        DeclareLaunchArgument('slip_detector', default_value='true',
+                              description='false = EKF gets the raw track speed (to compare)'),
         DeclareLaunchArgument('world', default_value='hendbot_empty.sdf', description='world file in worlds/'),
         DeclareLaunchArgument('verbose', default_value='3', description='Gazebo log level 0-4'),
 
@@ -70,16 +76,20 @@ def generate_launch_description():
         Node(package='hendbot', executable='track_wheels.py', output='screen',
              parameters=[{'use_sim_time': True}]),
 
-        # 6) EKF: IMU + track odometry -> /odom and TF odom -> base_footprint
+        # 6) slip detector: /track/odom -> /track/odom_checked (speed 0 while the lidar sees no motion)
+        Node(package='hendbot', executable='slip_detector.py', output='screen',
+             parameters=[{'use_sim_time': True, 'enabled': ParameterValue(use_slip, value_type=bool)}]),
+
+        # 7) EKF: IMU + checked track odometry -> /odom and TF odom -> base_footprint
         Node(package='robot_localization', executable='ekf_node', name='ekf_filter_node', output='screen',
              parameters=[ekf_file, {'use_sim_time': True}],
              remappings=[('odometry/filtered', '/odom')]),
 
-        # 7) PS4 controller: joy_node reads the pad -> /joy, hendbot_teleop turns it into /cmd_vel + flipper angles
+        # 8) PS4 controller: joy_node reads the pad -> /joy, hendbot_teleop turns it into /cmd_vel + flipper angles
         Node(package='joy', executable='joy_node', output='screen', condition=IfCondition(use_joy)),
         Node(package='hendbot', executable='hendbot_teleop.py', output='screen', condition=IfCondition(use_joy)),
 
-        # 8) SLAM (optional): only level scans (scan_filter: /scan -> /scan_level) -> slam_toolbox
+        # 9) SLAM (optional): only level scans (scan_filter: /scan -> /scan_level) -> slam_toolbox
         #    -> /map + TF map -> odom (fixes the EKF drift in x, y, yaw)
         Node(package='hendbot', executable='scan_filter.py', output='screen',
              parameters=[{'use_sim_time': True}], condition=IfCondition(use_slam)),
@@ -89,7 +99,7 @@ def generate_launch_description():
             launch_arguments={'slam_params_file': slam_file, 'use_sim_time': 'true'}.items(),
             condition=IfCondition(use_slam)),
 
-        # 9) RViz: fixed frame odom, or map when SLAM is on
+        # 10) RViz: fixed frame odom, or map when SLAM is on
         Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_file, '-f', 'odom'],
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(AndSubstitution(use_rviz, NotSubstitution(use_slam)))),

@@ -1,8 +1,9 @@
 # robot_localization EKF: where is the robot? (odom -> base_footprint)
 # Inputs:
-#   /track/odom  - speed from the tracks. Only the LINEAR speed is used: Gazebo's TrackedVehicle
-#                  reports about 2x the real turning speed (it adds the steering boost), so its
-#                  rotation is not trusted.
+#   /track/odom_checked - speed from the tracks, checked by slip_detector.py against the lidar
+#                  (speed set to 0 while the tracks spin but the robot does not move).
+#                  Only the LINEAR speed is used: Gazebo's TrackedVehicle reports about 2x the
+#                  real turning speed (it adds the steering boost), so its rotation is not trusted.
 #   /imu         - roll + pitch (gravity tells the IMU which way is down) and all turning speeds.
 #                  Yaw comes only from integrating the gyro -> it slowly drifts, like a real robot.
 # Output: /odom (remapped from odometry/filtered) + TF odom -> base_footprint
@@ -21,7 +22,7 @@ ekf_filter_node:
 
     # order of every *_config list:
     # [x, y, z,  roll, pitch, yaw,  vx, vy, vz,  vroll, vpitch, vyaw,  ax, ay, az]
-    odom0: /track/odom
+    odom0: /track/odom_checked     # slip_detector.py output (raw: /track/odom)
     odom0_config: [false, false, false,
                    false, false, false,
                    true,  true,  true,     # forward speed; sideways/up speed = 0 (tracks can't slide)
