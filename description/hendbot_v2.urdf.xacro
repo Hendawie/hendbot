@@ -34,6 +34,9 @@
   <xacro:property name="flip_w"        value="0.05"/>
   <xacro:property name="flip_gap"      value="0.006"/>  <!-- gap between main track and flipper -->
   <xacro:property name="flip_mass"     value="0.8"/>
+  <!-- flipper angle limits (joint axis +Y: positive = down, negative = up and back) -->
+  <xacro:property name="flip_down"     value="${radians(35)}"/>   <!-- 35 deg below the track line (stairs down) -->
+  <xacro:property name="flip_stow"     value="${-pi}"/>          <!-- 180 deg: folded back alongside the main track -->
 
   <!-- lidar -->
   <xacro:property name="lidar_x"       value="-0.04"/>
@@ -264,7 +267,8 @@
       <child link="${side}_flipper"/>
       <origin xyz="${track_len/2} ${reflect*flip_y} 0" rpy="0 0 0"/>
       <axis xyz="0 1 0"/>
-      <limit lower="${-pi}" upper="${pi}" effort="100" velocity="1.0"/>
+      <limit lower="${flip_stow}" upper="${flip_down}" effort="100" velocity="1.0"/>
+      <dynamics damping="0.5" friction="0.0"/>
     </joint>
   </xacro:macro>
 
@@ -367,5 +371,8 @@
     <child link="camera_link"/>
     <origin xyz="0.17 0 0.148" rpy="0 0 0"/>
   </joint>
+
+  <!-- Gazebo Harmonic plugins (tracks, flipper hold, joint states). RViz ignores this part. -->
+  <xacro:include filename="hendbot_v2_gazebo.xacro"/>
 
 </robot>

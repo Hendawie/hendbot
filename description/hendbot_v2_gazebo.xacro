@@ -1,0 +1,93 @@
+<?xml version="1.0"?>
+<!--
+  hendbot v2 - Gazebo Harmonic part (ignored by RViz).
+  Tracks are simulated like the official gz-sim example tracked_vehicle_simple.sdf:
+    TrackController  = makes the surface of ONE track link "move" (like a real belt)
+    TrackedVehicle   = takes /cmd_vel and tells the left and right tracks how fast to move
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Keep the tracks as separate links. Without this, Gazebo merges every fixed joint
+       into one big link and the track plugins can't find left_track / right_track. -->
+  <gazebo reference="left_track_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
+  <gazebo reference="right_track_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
+
+  <!-- Track rubber: mu1 along the belt, mu2 sideways (values from the official example).
+       TrackController sets the friction direction itself at every contact. -->
+  <xacro:macro name="track_friction" params="link">
+    <gazebo reference="${link}">
+      <mu1>0.7</mu1>
+      <mu2>150</mu2>
+    </gazebo>
+  </xacro:macro>
+  <xacro:track_friction link="left_track"/>
+  <xacro:track_friction link="right_track"/>
+  <xacro:track_friction link="left_flipper"/>
+  <xacro:track_friction link="right_flipper"/>
+
+  <!-- one TrackController per track link (main tracks + flipper tracks) -->
+  <xacro:macro name="track_controller" params="link">
+    <gazebo>
+      <plugin filename="gz-sim-track-controller-system" name="gz::sim::systems::TrackController">
+        <link>${link}</link>
+        <min_velocity>-1.0</min_velocity>
+        <max_velocity>1.0</max_velocity>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+  <xacro:track_controller link="left_track"/>
+  <xacro:track_controller link="right_track"/>
+  <xacro:track_controller link="left_flipper"/>
+  <xacro:track_controller link="right_flipper"/>
+
+  <!-- hold each flipper at an angle (radians).
+       Compliance ("flexible" flipper): p_gain = stiffness, cmd_max = max torque (N.m).
+       If the ground pushes harder than cmd_max, the flipper gives a little, then returns. -->
+  <xacro:macro name="flipper_hold" params="side">
+    <gazebo>
+      <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+        <joint_name>${side}_flipper_joint</joint_name>
+        <topic>/flipper/${side}/cmd_pos</topic>
+        <initial_position>0</initial_position>
+        <p_gain>40</p_gain>
+        <i_gain>2</i_gain>
+        <d_gain>3</d_gain>
+        <i_max>5</i_max>
+        <i_min>-5</i_min>
+        <cmd_max>20</cmd_max>
+        <cmd_min>-20</cmd_min>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+  <xacro:flipper_hold side="left"/>
+  <xacro:flipper_hold side="right"/>
+
+  <gazebo>
+
+    <!-- the "brain": /cmd_vel (Twist) -> left/right track speeds, and publishes odometry + TF -->
+    <plugin filename="gz-sim-tracked-vehicle-system" name="gz::sim::systems::TrackedVehicle">
+      <left_track><link>left_track</link></left_track>
+      <left_track><link>left_flipper</link></left_track>
+      <right_track><link>right_track</link></right_track>
+      <right_track><link>right_flipper</link></right_track>
+      <tracks_separation>${2*track_y}</tracks_separation>
+      <tracks_height>${2*sprocket_r}</tracks_height>
+      <steering_efficiency>0.5</steering_efficiency>
+      <topic>/cmd_vel</topic>
+      <odom_topic>/odom</odom_topic>
+      <tf_topic>/tf</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_footprint</child_frame_id>
+      <odom_publish_frequency>30</odom_publish_frequency>
+    </plugin>
+
+
+    <!-- publish the flipper angles so RViz shows them -->
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher">
+      <topic>/joint_states</topic>
+      <joint_name>left_flipper_joint</joint_name>
+      <joint_name>right_flipper_joint</joint_name>
+    </plugin>
+  </gazebo>
+
+</robot>
