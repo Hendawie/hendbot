@@ -12,11 +12,13 @@
   <gazebo reference="left_track_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
   <gazebo reference="right_track_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
 
-  <!-- Track rubber: mu1 along the belt, mu2 sideways (values from the official example).
-       TrackController sets the friction direction itself at every contact. -->
+  <!-- Track rubber: mu1 along the belt, mu2 sideways. TrackController sets the friction direction itself
+       at every contact. The official example uses mu1 0.7: fine on flat ground and ramps, but on 15 cm stairs
+       the robot slid back and got stuck balancing on the first step edge (tested headless, Dec 3).
+       1.2 = rubber track with grousers (cleats) gripping the step edges -> climbs up and down. -->
   <xacro:macro name="track_friction" params="link">
     <gazebo reference="${link}">
-      <mu1>0.7</mu1>
+      <mu1>1.2</mu1>
       <mu2>150</mu2>
     </gazebo>
   </xacro:macro>

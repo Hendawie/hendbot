@@ -1,7 +1,10 @@
 """hendbot v2 in Gazebo Harmonic: world + robot + ROS<->Gazebo bridge + RViz.
 
-Drive it from a second terminal:
-  ros2 run teleop_twist_keyboard teleop_twist_keyboard
+Worlds (in worlds/):  world:=hendbot_empty.sdf (default)  or  world:=hendbot_stairs.sdf
+
+PS4 controller: joy_node + hendbot_teleop start with the sim (joystick:=false to skip them,
+e.g. on camera when each node is started by hand in its own terminal).
+Keyboard instead:  ros2 run teleop_twist_keyboard teleop_twist_keyboard
 """
 import os
 
@@ -10,7 +13,7 @@ from launch import LaunchDescription
 from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
-from launch.substitutions import Command, LaunchConfiguration
+from launch.substitutions import Command, LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
@@ -18,15 +21,18 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     pkg = get_package_share_directory('hendbot')
     xacro_file = os.path.join(pkg, 'description', 'hendbot_v2.urdf.xacro')
-    world_file = os.path.join(pkg, 'worlds', 'hendbot_empty.sdf')
     bridge_file = os.path.join(pkg, 'config', 'gz_bridge_v2.yaml')
     rviz_file = os.path.join(pkg, 'config', 'sim_v2.rviz')
 
     use_rviz = LaunchConfiguration('rviz')
+    use_joy = LaunchConfiguration('joystick')
+    world_file = PathJoinSubstitution([pkg, 'worlds', LaunchConfiguration('world')])
     robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
 
     return LaunchDescription([
         DeclareLaunchArgument('rviz', default_value='true'),
+        DeclareLaunchArgument('joystick', default_value='true', description='start joy_node + hendbot_teleop'),
+        DeclareLaunchArgument('world', default_value='hendbot_empty.sdf', description='world file in worlds/'),
         DeclareLaunchArgument('verbose', default_value='3', description='Gazebo log level 0-4'),
 
         # let Gazebo find package://hendbot/meshes/...
@@ -40,7 +46,7 @@ def generate_launch_description():
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(os.path.join(
                 get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),
-            launch_arguments={'gz_args': ['-r -v ', LaunchConfiguration('verbose'), f' {world_file}'],
+            launch_arguments={'gz_args': ['-r -v ', LaunchConfiguration('verbose'), ' ', world_file],
                               'on_exit_shutdown': 'true'}.items()),
 
         # 3) spawn the robot from /robot_description
@@ -55,7 +61,11 @@ def generate_launch_description():
         Node(package='hendbot', executable='track_wheels.py', output='screen',
              parameters=[{'use_sim_time': True}]),
 
-        # 6) RViz
+        # 6) PS4 controller: joy_node reads the pad -> /joy, hendbot_teleop turns it into /cmd_vel + flipper angles
+        Node(package='joy', executable='joy_node', output='screen', condition=IfCondition(use_joy)),
+        Node(package='hendbot', executable='hendbot_teleop.py', output='screen', condition=IfCondition(use_joy)),
+
+        # 7) RViz
         Node(package='rviz2', executable='rviz2', condition=IfCondition(use_rviz),
              arguments=['-d', rviz_file, '-f', 'odom'],
              parameters=[{'use_sim_time': True}]),

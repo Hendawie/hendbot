@@ -26,6 +26,10 @@
   <xacro:property name="hull_h"        value="0.10"/>
   <xacro:property name="hull_z"        value="0.035"/>  <!-- hull center height above the track axles -->
   <xacro:property name="hull_mass"     value="8.0"/>
+  <!-- where the heavy parts (battery, motors) sit inside the hull, from the hull center.
+       Forward + low keeps the nose down on stairs; centered (0, 0) made the robot flip backwards. -->
+  <xacro:property name="hull_com_x"    value="0.06"/>
+  <xacro:property name="hull_com_z"    value="-0.03"/>
 
   <!-- front flippers -->
   <xacro:property name="flip_len"      value="0.22"/>   <!-- distance between big and small pulley centers -->
@@ -35,7 +39,7 @@
   <xacro:property name="flip_gap"      value="0.006"/>  <!-- gap between main track and flipper -->
   <xacro:property name="flip_mass"     value="0.8"/>
   <!-- flipper angle limits (joint axis +Y: positive = down, negative = up and back) -->
-  <xacro:property name="flip_down"     value="${radians(35)}"/>   <!-- 35 deg below the track line (stairs down) -->
+  <xacro:property name="flip_down"     value="${radians(45)}"/>   <!-- 45 deg below the track line (stairs down, lifts the nose) -->
   <xacro:property name="flip_stow"     value="${-pi}"/>          <!-- 180 deg: folded back alongside the main track -->
 
   <!-- lidar -->
@@ -44,6 +48,8 @@
   <xacro:property name="lidar_h"       value="0.045"/>
 
   <xacro:property name="flip_y" value="${track_w/2 + flip_gap + flip_w/2}"/>
+  <!-- angle of the belt line between the big and the small flipper pulley -->
+  <xacro:property name="flip_taper" value="${atan((flip_big_r - flip_small_r) / flip_len)}"/>
 
   <!-- ===================== COLORS ===================== -->
   <material name="olive">   <color rgba="0.29 0.33 0.20 1"/> </material>
@@ -130,7 +136,7 @@
       <geometry><box size="${hull_len} ${hull_w} ${hull_h}"/></geometry>
     </collision>
     <xacro:inertial_box mass="${hull_mass}" x="${hull_len}" y="${hull_w}" z="${hull_h}">
-      <origin xyz="0 0 ${hull_z}" rpy="0 0 0"/>
+      <origin xyz="${hull_com_x} 0 ${hull_z + hull_com_z}" rpy="0 0 0"/>
     </xacro:inertial_box>
   </link>
   <joint name="hull_joint" type="fixed">
@@ -271,9 +277,16 @@
         <origin xyz="${flip_len} 0 0" rpy="${pi/2} 0 0"/>
         <geometry><cylinder radius="${flip_small_r}" length="${flip_w}"/></geometry>
       </collision>
+      <!-- belt runs: thin boxes along the top and bottom tangent lines between the two pulleys
+           (like the official tracked example). A plain box here had square front corners that stuck
+           out past the small pulley and jammed against the stair riser. -->
       <collision>
-        <origin xyz="${flip_len/2} 0 0" rpy="0 0 0"/>
-        <geometry><box size="${flip_len} ${flip_w} ${flip_big_r + flip_small_r}"/></geometry>
+        <origin xyz="${flip_len/2} 0 ${-(flip_big_r + flip_small_r)/2 + 0.005}" rpy="0 ${-flip_taper} 0"/>
+        <geometry><box size="${flip_len} ${flip_w} 0.01"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="${flip_len/2} 0 ${(flip_big_r + flip_small_r)/2 - 0.005}" rpy="0 ${flip_taper} 0"/>
+        <geometry><box size="${flip_len} ${flip_w} 0.01"/></geometry>
       </collision>
 
       <xacro:inertial_box mass="${flip_mass}" x="${flip_len + flip_big_r + flip_small_r}" y="${flip_w}" z="${flip_big_r + flip_small_r}">
