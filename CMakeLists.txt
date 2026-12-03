@@ -40,6 +40,7 @@ install(
 # Python nodes
 install(PROGRAMS
   scripts/track_wheels.py
+  scripts/hendbot_teleop.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
