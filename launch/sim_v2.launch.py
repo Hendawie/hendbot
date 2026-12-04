@@ -9,6 +9,7 @@ SLAM (2D map with the lidar):  slam:=true   e.g.
 3D SLAM with the depth camera (RTAB-Map, also corrects height on stairs):  rtabmap:=true   e.g.
   ros2 launch hendbot sim_v2.launch.py world:=hendbot_stairwell.sdf rtabmap:=true
   (use slam:=true OR rtabmap:=true, not both: both would publish map -> odom)
+  tip_guard.py pauses the 3D map while the robot is tipped over (fell off the platform)
 
 Slip detector: on by default; slip_detector:=false (or live: ros2 param set /slip_detector enabled false)
 shows the old behaviour - spinning tracks against a wall drag the map along.
@@ -127,6 +128,10 @@ def generate_launch_description():
              parameters=[rtabmap_file, {'use_sim_time': True}],
              remappings=[('odom', '/odom'), ('rgbd_image', '/rgbd_image'), ('scan_cloud', '/camera/cloud_xyz')],
              arguments=['-d'],     # -d = delete the old map database on start (fresh map every run)
+             condition=IfCondition(use_rtabmap)),
+        # tip guard: pause the 3D map while the robot is tipped over (> 45 deg), resume when upright
+        Node(package='hendbot', executable='tip_guard.py', output='screen',
+             parameters=[{'use_sim_time': True}],
              condition=IfCondition(use_rtabmap)),
 
         # 11) RViz: fixed frame odom, or map when a SLAM is on

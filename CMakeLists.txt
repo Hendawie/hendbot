@@ -43,6 +43,7 @@ install(PROGRAMS
   scripts/hendbot_teleop.py
   scripts/scan_filter.py
   scripts/slip_detector.py
+  scripts/tip_guard.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
