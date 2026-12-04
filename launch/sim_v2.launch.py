@@ -11,6 +11,14 @@ SLAM (2D map with the lidar):  slam:=true   e.g.
   (use slam:=true OR rtabmap:=true, not both: both would publish map -> odom)
   tip_guard.py pauses the 3D map while the robot is tipped over (fell off the platform)
 
+Navigation (Nav2) on a saved map:  nav:=true   e.g.
+  ros2 launch hendbot sim_v2.launch.py world:=hendbot_arena.sdf nav:=true
+  map:=<file.yaml> (default maps/arena.yaml). In RViz: "2D Goal Pose" = where to drive,
+  "2D Pose Estimate" = tell AMCL where the robot is (it starts at 0,0 facing +x).
+  Save your own map while slam:=true runs:
+    ros2 run nav2_map_server map_saver_cli -f ~/my_map
+  (nav:=true uses AMCL localization -> don't combine it with slam:=true or rtabmap:=true)
+
 Slip detector: on by default; slip_detector:=false (or live: ros2 param set /slip_detector enabled false)
 shows the old behaviour - spinning tracks against a wall drag the map along.
 
@@ -41,12 +49,17 @@ def generate_launch_description():
     rviz_slam_file = os.path.join(pkg, 'config', 'sim_v2_slam.rviz')
     rtabmap_file = os.path.join(pkg, 'config', 'rtabmap.yaml')
     rviz_rtabmap_file = os.path.join(pkg, 'config', 'sim_v2_rtabmap.rviz')
+    nav2_file = os.path.join(pkg, 'config', 'nav2.yaml')
+    rviz_nav_file = os.path.join(pkg, 'config', 'sim_v2_nav.rviz')
+    default_map = os.path.join(pkg, 'maps', 'arena.yaml')
+    nav2_launch = os.path.join(get_package_share_directory('nav2_bringup'), 'launch', 'bringup_launch.py')
 
     use_rviz = LaunchConfiguration('rviz')
     use_joy = LaunchConfiguration('joystick')
     use_slam = LaunchConfiguration('slam')
     use_slip = LaunchConfiguration('slip_detector')
     use_rtabmap = LaunchConfiguration('rtabmap')
+    use_nav = LaunchConfiguration('nav')
     world_file = PathJoinSubstitution([pkg, 'worlds', LaunchConfiguration('world')])
     robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
 
@@ -54,6 +67,8 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('joystick', default_value='true', description='start joy_node + hendbot_teleop'),
         DeclareLaunchArgument('slam', default_value='false', description='2D SLAM with slam_toolbox'),
+        DeclareLaunchArgument('nav', default_value='false', description='Nav2 (AMCL + planner) on a saved map'),
+        DeclareLaunchArgument('map', default_value=default_map, description='map yaml for nav:=true'),
         DeclareLaunchArgument('rtabmap', default_value='false', description='3D SLAM with RTAB-Map (depth camera)'),
         DeclareLaunchArgument('slip_detector', default_value='true',
                               description='false = EKF gets the raw track speed (to compare)'),
@@ -134,15 +149,27 @@ def generate_launch_description():
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(use_rtabmap)),
 
-        # 11) RViz: fixed frame odom, or map when a SLAM is on
+        # 11) Navigation (optional): Nav2 bringup = map_server + AMCL (where am I on the saved map?)
+        #     + planner (path around the walls) + controller (follow it) + behaviors (recover)
+        IncludeLaunchDescription(
+            PythonLaunchDescriptionSource(nav2_launch),
+            launch_arguments={'map': LaunchConfiguration('map'), 'params_file': nav2_file,
+                              'use_sim_time': 'true', 'autostart': 'true'}.items(),
+            condition=IfCondition(use_nav)),
+
+        # 12) RViz: fixed frame odom, or map when a SLAM / Nav2 is on
         Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_file, '-f', 'odom'],
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(AndSubstitution(use_rviz, AndSubstitution(
-                 NotSubstitution(use_slam), NotSubstitution(use_rtabmap))))),
+                 NotSubstitution(use_slam), AndSubstitution(NotSubstitution(use_rtabmap),
+                                                            NotSubstitution(use_nav)))))),
         Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_slam_file, '-f', 'map'],
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(AndSubstitution(use_rviz, use_slam))),
         Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_rtabmap_file, '-f', 'map'],
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(AndSubstitution(use_rviz, use_rtabmap))),
+        Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_nav_file, '-f', 'map'],
+             parameters=[{'use_sim_time': True}],
+             condition=IfCondition(AndSubstitution(use_rviz, use_nav))),
     ])
