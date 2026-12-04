@@ -13,7 +13,10 @@ that lies best on top of the new scan.
     tracks say dx, lidar says ~0   -> SLIP: tell the EKF the speed is 0 (it stops drifting)
     lidar agrees with the tracks   -> pass the track speed through unchanged
     lidar can't tell (empty room)  -> trust the tracks (nothing better to do)
-    robot tilted > 5 deg (stairs)  -> no judgement, trust the tracks (3D needs RTAB-Map, later)
+    climbing stairs, lidar says ~dx/2 -> partial slip: EKF gets only the real part of the speed
+                                    (flat ground: only full slips; going down: no scaling)
+    tilt changing (stair edge)     -> no judgement, trust the tracks
+    tilted: laser hits on the floor/steps are dropped (they move WITH the robot)
 
 Input : /track/odom (nav_msgs/Odometry, belt speed), /scan (sensor_msgs/LaserScan),
         /imu (sensor_msgs/Imu, gyro z for the turning during the window)
@@ -51,9 +54,19 @@ class SlipDetector(Node):
         self.min_dist = p('min_dist', 0.04).value           # m the tracks must claim before we judge
         self.slip_scale = p('slip_scale', 0.3).value        # lidar says < 30 % of the track motion -> slip
         self.min_gap = p('min_gap', 0.002).value            # m, the "no motion" fit must be clearly better
-        # tilted (stairs, nose up): the laser plane hits steps/floor -> don't judge, trust the tracks
-        self.max_tilt = math.radians(p('max_tilt_deg', 5.0).value)
+        # tilt CHANGING between the two scans (stair edge, nose going up/down): the laser plane
+        # swings through the room -> the two scans can't be compared -> no judgement.
+        # Steady tilt (on the stairs) is fine: the plane just slides along with the robot.
+        self.max_tilt_change = math.radians(p('max_tilt_change_deg', 2.0).value)
+        self.max_tilt = math.radians(p('max_tilt_deg', 35.0).value)
+        self.partial = p('partial_scale', 0.8).value        # lidar says < 80 % -> scale the speed down
+        self.roll = 0.0
+        self.pitch = 0.0
         self.tilt = 0.0
+        self.factor = 1.0        # track speed x factor -> EKF (1 = trust tracks, 0 = slipping)
+        self.up_row = (0.0, 0.0)
+        self.level_tilt = math.radians(5.0)
+        self.factor_t = -1.0
         self.add_on_set_parameters_callback(self.on_params)
 
         self.dist = 0.0          # distance the tracks claim, summed over time (m)
@@ -93,9 +106,15 @@ class SlipDetector(Node):
         if self.slipping and (abs(self.vx) < 0.02 or self.vx * self.slip_dir < 0):
             self.set_slip(False)
         if self.slipping:
-            msg.twist.twist.linear.x = 0.0
-            msg.twist.twist.linear.y = 0.0
-            msg.twist.twist.linear.z = 0.0
+            k = 0.0
+        elif self.factor < 1.0 and t - self.factor_t < 1.0:
+            k = self.factor              # partial slip (e.g. on stairs): only part of it is real
+        else:
+            k = 1.0
+        if k < 1.0:
+            msg.twist.twist.linear.x *= k
+            msg.twist.twist.linear.y *= k
+            msg.twist.twist.linear.z *= k
         self.pub_odom.publish(msg)
 
     def on_imu(self, msg):
@@ -106,6 +125,9 @@ class SlipDetector(Node):
         q = msg.orientation
         roll = math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x * q.x + q.y * q.y))
         pitch = math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x))))
+        self.roll, self.pitch = roll, pitch
+        # 3rd row of the rotation body -> world: how high a body point is above/below the lidar
+        self.up_row = (2 * (q.x * q.z - q.w * q.y), 2 * (q.y * q.z + q.w * q.x))
         self.tilt = max(abs(roll), abs(pitch))
 
     # ---------- lidar: did we really move?
@@ -115,8 +137,16 @@ class SlipDetector(Node):
         a = msg.angle_min + np.arange(len(r)) * msg.angle_increment
         ok = np.isfinite(r) & (r > msg.range_min) & (r < min(msg.range_max, 8.0))
         r, a = r[ok][::2], a[ok][::2]                  # every 2nd beam is plenty
-        pts = np.column_stack((r * np.cos(a) + LIDAR_X, r * np.sin(a)))
-        self.scans.append((t, pts, self.dist, self.yaw))
+        lx, ly = r * np.cos(a), r * np.sin(a)
+        if self.tilt > math.radians(3.0):
+            # tilted: the laser plane cuts the floor / the steps close behind or ahead. Those hits
+            # slide along WITH the robot -> they always say "not moving". Keep only points that
+            # are not far below the lidar (walls, boxes, pillars).
+            dz = self.up_row[0] * lx + self.up_row[1] * ly
+            keep = dz > -0.15
+            lx, ly = lx[keep], ly[keep]
+        pts = np.column_stack((lx + LIDAR_X, ly))
+        self.scans.append((t, pts, self.dist, self.yaw, self.roll, self.pitch))
         while self.scans and t - self.scans[0][0] > self.max_window + 0.05:
             self.scans.popleft()
         if not self.enabled or len(pts) < 30 or self.tilt > self.max_tilt:
@@ -132,6 +162,8 @@ class SlipDetector(Node):
             if self.slipping and abs(self.vx) < 0.02:
                 self.set_slip(False)
             return
+        if max(abs(self.roll - old[4]), abs(self.pitch - old[5])) > self.max_tilt_change:
+            return                                     # tilt changed -> scans not comparable
         dt = t - old[0]
         dx = self.dist - old[2]
         dyaw = self.yaw - old[3]
@@ -163,6 +195,25 @@ class SlipDetector(Node):
 
         lidar_v = k_best * dx / dt
         track_v = dx / dt
+        # climbing = tilted AND nose up in the driving direction (ROS pitch < 0 = nose up).
+        # Going down, gravity helps the tracks -> no scaling there.
+        climbing = self.tilt > self.level_tilt and self.pitch * dx < 0
+        if gap > self.min_gap and k_best < self.partial and (
+                climbing):                         # flat ground: only full slips (below)
+            k_best = max(k_best, self.slip_scale)
+            # partial slip: tracks claim more than the lidar sees -> pass only the real part
+            if self.factor >= 1.0 or t - self.factor_t > 1.0:
+                self.get_logger().info(
+                    f'partial slip: tracks {track_v:+.2f} m/s, lidar {lidar_v:+.2f} m/s '
+                    f'-> EKF gets x{k_best:.1f}')
+            self.factor, self.factor_t = float(k_best), t
+        elif gap > -1.0:
+            self.factor = 1.0
+        tilted = self.tilt > self.level_tilt
+        if tilted:
+            # on the stairs only scale the speed down, never "stopped": a stuck robot on a step
+            # edge still pitches/rolls, and a wrong "0" here would freeze the EKF mid-stairs
+            return
         if k_best <= self.slip_scale and gap > self.min_gap:
             self.ok_count = 0
             if not self.slipping:
