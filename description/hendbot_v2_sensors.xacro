@@ -39,12 +39,14 @@
   </gazebo>
 
   <!-- ============ DEPTH CAMERA (RealSense D435 style): color + depth + point cloud ============ -->
-  <!-- Publishes /camera/image, /camera/depth_image, /camera/points, /camera/camera_info.
-       frame = camera_link (x forward), which is how Gazebo builds the point cloud. -->
+  <!-- Publishes /camera/image, /camera/depth_image, /camera/camera_info (+ /camera/points, not bridged).
+       frame = camera_optical_link (z forward): the ROS camera convention, needed by RTAB-Map.
+       Gazebo builds /camera/points x-forward, so in this frame the cloud would show up rotated -
+       RViz draws the 3D view from the depth image instead (DepthCloud display). -->
   <gazebo reference="camera_link">
     <sensor name="depth_camera" type="rgbd_camera">
       <topic>/camera</topic>
-      <gz_frame_id>camera_link</gz_frame_id>
+      <gz_frame_id>camera_optical_link</gz_frame_id>
       <update_rate>15</update_rate>
       <always_on>true</always_on>
       <visualize>false</visualize>

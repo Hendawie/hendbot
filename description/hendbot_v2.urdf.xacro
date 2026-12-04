@@ -410,6 +410,14 @@
     <child link="camera_link"/>
     <origin xyz="0.17 0 0.148" rpy="0 0 0"/>
   </joint>
+  <!-- optical frame: same place, axes turned to the camera convention (z forward, x right, y down).
+       Images and depth are published in this frame - RTAB-Map / image tools expect it. -->
+  <link name="camera_optical_link"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_link"/>
+    <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
 
   <!-- ===================== IMU ===================== -->
   <!-- small IMU board in the middle of the hull (no visual, it is inside) -->

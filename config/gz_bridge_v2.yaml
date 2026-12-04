@@ -67,11 +67,8 @@
   gz_type_name: "gz.msgs.Image"
   direction: GZ_TO_ROS
 
-- ros_topic_name: "/camera/points"    # 3D point cloud with colors
-  gz_topic_name: "/camera/points"
-  ros_type_name: "sensor_msgs/msg/PointCloud2"
-  gz_type_name: "gz.msgs.PointCloudPacked"
-  direction: GZ_TO_ROS
+# /camera/points is NOT bridged: Gazebo builds it x-forward, but the camera frame is now the
+# optical frame (z forward) -> it would be drawn rotated. RViz makes the 3D view from the depth image.
 
 - ros_topic_name: "/camera/camera_info"
   gz_topic_name: "/camera/camera_info"

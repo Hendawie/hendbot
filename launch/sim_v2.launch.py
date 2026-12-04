@@ -1,9 +1,14 @@
 """hendbot v2 in Gazebo Harmonic: world + robot + ROS<->Gazebo bridge + RViz.
 
-Worlds (in worlds/):  world:=hendbot_empty.sdf (default), hendbot_stairs.sdf, hendbot_arena.sdf
+Worlds (in worlds/):  world:=hendbot_empty.sdf (default), hendbot_stairs.sdf, hendbot_arena.sdf,
+                      hendbot_stairwell.sdf (stairs inside walls, for 3D SLAM)
 
 SLAM (2D map with the lidar):  slam:=true   e.g.
   ros2 launch hendbot sim_v2.launch.py world:=hendbot_arena.sdf slam:=true
+
+3D SLAM with the depth camera (RTAB-Map, also corrects height on stairs):  rtabmap:=true   e.g.
+  ros2 launch hendbot sim_v2.launch.py world:=hendbot_stairwell.sdf rtabmap:=true
+  (use slam:=true OR rtabmap:=true, not both: both would publish map -> odom)
 
 Slip detector: on by default; slip_detector:=false (or live: ros2 param set /slip_detector enabled false)
 shows the old behaviour - spinning tracks against a wall drag the map along.
@@ -33,11 +38,14 @@ def generate_launch_description():
     ekf_file = os.path.join(pkg, 'config', 'ekf.yaml')
     slam_file = os.path.join(pkg, 'config', 'slam.yaml')
     rviz_slam_file = os.path.join(pkg, 'config', 'sim_v2_slam.rviz')
+    rtabmap_file = os.path.join(pkg, 'config', 'rtabmap.yaml')
+    rviz_rtabmap_file = os.path.join(pkg, 'config', 'sim_v2_rtabmap.rviz')
 
     use_rviz = LaunchConfiguration('rviz')
     use_joy = LaunchConfiguration('joystick')
     use_slam = LaunchConfiguration('slam')
     use_slip = LaunchConfiguration('slip_detector')
+    use_rtabmap = LaunchConfiguration('rtabmap')
     world_file = PathJoinSubstitution([pkg, 'worlds', LaunchConfiguration('world')])
     robot_description = ParameterValue(Command(['xacro ', xacro_file]), value_type=str)
 
@@ -45,6 +53,7 @@ def generate_launch_description():
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('joystick', default_value='true', description='start joy_node + hendbot_teleop'),
         DeclareLaunchArgument('slam', default_value='false', description='2D SLAM with slam_toolbox'),
+        DeclareLaunchArgument('rtabmap', default_value='false', description='3D SLAM with RTAB-Map (depth camera)'),
         DeclareLaunchArgument('slip_detector', default_value='true',
                               description='false = EKF gets the raw track speed (to compare)'),
         DeclareLaunchArgument('world', default_value='hendbot_empty.sdf', description='world file in worlds/'),
@@ -99,11 +108,36 @@ def generate_launch_description():
             launch_arguments={'slam_params_file': slam_file, 'use_sim_time': 'true'}.items(),
             condition=IfCondition(use_slam)),
 
-        # 10) RViz: fixed frame odom, or map when SLAM is on
+        # 10) 3D SLAM (optional): RTAB-Map with the depth camera
+        #     rgbd_sync: color + depth + camera info -> one /rgbd_image message
+        #     point_cloud_xyz: depth image -> /camera/cloud_xyz (3D points, 5 cm grid) for ICP
+        #     rtabmap: builds the 3D map, publishes TF map -> odom (6 DoF, z too)
+        Node(package='rtabmap_sync', executable='rgbd_sync', output='screen',
+             parameters=[{'use_sim_time': True, 'approx_sync': True, 'approx_sync_max_interval': 0.02}],
+             remappings=[('rgb/image', '/camera/image'), ('depth/image', '/camera/depth_image'),
+                         ('rgb/camera_info', '/camera/camera_info'), ('rgbd_image', '/rgbd_image')],
+             condition=IfCondition(use_rtabmap)),
+        Node(package='rtabmap_util', executable='point_cloud_xyz', output='screen',
+             parameters=[{'use_sim_time': True, 'decimation': 4, 'voxel_size': 0.05, 'max_depth': 8.0,
+                          'approx_sync': False}],
+             remappings=[('depth/image', '/camera/depth_image'), ('depth/camera_info', '/camera/camera_info'),
+                         ('cloud', '/camera/cloud_xyz')],
+             condition=IfCondition(use_rtabmap)),
+        Node(package='rtabmap_slam', executable='rtabmap', output='screen',
+             parameters=[rtabmap_file, {'use_sim_time': True}],
+             remappings=[('odom', '/odom'), ('rgbd_image', '/rgbd_image'), ('scan_cloud', '/camera/cloud_xyz')],
+             arguments=['-d'],     # -d = delete the old map database on start (fresh map every run)
+             condition=IfCondition(use_rtabmap)),
+
+        # 11) RViz: fixed frame odom, or map when a SLAM is on
         Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_file, '-f', 'odom'],
              parameters=[{'use_sim_time': True}],
-             condition=IfCondition(AndSubstitution(use_rviz, NotSubstitution(use_slam)))),
+             condition=IfCondition(AndSubstitution(use_rviz, AndSubstitution(
+                 NotSubstitution(use_slam), NotSubstitution(use_rtabmap))))),
         Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_slam_file, '-f', 'map'],
              parameters=[{'use_sim_time': True}],
              condition=IfCondition(AndSubstitution(use_rviz, use_slam))),
+        Node(package='rviz2', executable='rviz2', arguments=['-d', rviz_rtabmap_file, '-f', 'map'],
+             parameters=[{'use_sim_time': True}],
+             condition=IfCondition(AndSubstitution(use_rviz, use_rtabmap))),
     ])

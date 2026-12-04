@@ -1,0 +1,56 @@
+# RTAB-Map: 3D SLAM with the depth camera (hendbot v2)
+#
+# Inputs : /rgbd_image  (color + depth + camera info, packed by rgbd_sync)
+#          /camera/cloud_xyz (3D points from the depth image, made by point_cloud_xyz) -> ICP
+#          /odom (EKF: tracks + IMU) as the first guess, its tilt = which way is down
+# Output : TF map -> odom (6 DoF: x, y, z, roll, pitch, yaw), /map (2D grid), /cloud_map (3D points)
+#
+# Why it fixes the "flying robot": every ~5 cm of travel RTAB-Map stores a new node and lines up
+# its 3D points (ICP) with the previous node. If the EKF says "I went up 20 cm" but the stairs and
+# floor in the depth cloud say "only 5", the graph is corrected - including z.
+# All RTAB-Map parameters are strings.
+rtabmap:
+  ros__parameters:
+    frame_id: base_footprint
+    map_frame_id: map
+    publish_tf: true
+    subscribe_depth: false
+    subscribe_rgb: false
+    subscribe_rgbd: true          # one topic with color + depth + camera info
+    subscribe_scan: false         # the 2D lidar tilts on stairs -> not used here
+    subscribe_scan_cloud: true    # 3D points from the depth camera -> ICP
+    approx_sync: true             # odom (50 Hz) and camera (15 Hz) don't share time stamps
+    sync_queue_size: 30
+    topic_queue_size: 10
+    wait_for_transform: 0.2
+    # Which way is down: the EKF tilt (roll/pitch) comes from the IMU, so it is good. RTAB-Map
+    # must not "fix" it - a 2 deg wrong pitch bends the floor 30 cm up/down at 8 m (the "wings").
+    Mem/UseOdomGravity: "true"            # take gravity from the odometry (= IMU tilt) ...
+    Optimizer/GravitySigma: "0.3"         # ... and keep every node level with it
+    Icp/Force4DoF: "true"                 # ICP may fix x, y, z, yaw - never roll/pitch
+
+    Rtabmap/DetectionRate: "5"            # update the map 5x per second (default 1)
+    Reg/Strategy: "1"                     # 0 = visual features, 1 = ICP (3D shape). Sim walls have
+                                          #     almost no texture -> shape works better
+    Reg/Force3DoF: "false"                # 6 DoF: z, roll, pitch too (stairs!)
+    RGBD/NeighborLinkRefining: "true"     # correct the odometry between nodes with ICP
+    RGBD/ProximityBySpace: "true"         # also link to old nodes nearby
+    RGBD/LinearUpdate: "0.05"             # new node every 5 cm ...
+    RGBD/AngularUpdate: "0.05"            # ... or ~3 deg
+    RGBD/OptimizeMaxError: "3.0"
+    Mem/IncrementalMemory: "true"         # mapping (false = localization only)
+    Icp/VoxelSize: "0.05"
+    Icp/PointToPlane: "true"
+    Icp/PointToPlaneK: "10"
+    Icp/MaxCorrespondenceDistance: "0.2"
+    Icp/Iterations: "30"
+    Icp/Epsilon: "0.001"
+    Icp/CorrespondenceRatio: "0.2"
+    Icp/MaxTranslation: "0.5"
+    Grid/Sensor: "0"                      # 2D grid from the depth points
+    Grid/3D: "false"
+    Grid/RangeMax: "4.0"                  # points used for the map (ICP still sees 8 m)
+    Grid/MaxGroundHeight: "0.05"
+    Grid/MaxObstacleHeight: "1.0"
+    Grid/NormalsSegmentation: "true"      # floor vs. obstacle by surface direction (works on steps)
+
