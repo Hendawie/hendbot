@@ -1,0 +1,11 @@
+# colcon / python
+build/
+install/
+log/
+__pycache__/
+*.pyc
+# RTAB-Map database
+*.db
+# editors
+.vscode/
+.idea/

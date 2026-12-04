@@ -2,10 +2,10 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>hendbot</name>
-  <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <version>2.0.0</version>
+  <description>hendbot v2: tracked robot with flippers in Gazebo Harmonic on ROS 2 Jazzy - EKF (tracks + IMU), lidar slip detector, 2D SLAM (slam_toolbox), experimental 3D SLAM (RTAB-Map), PS4 teleop with stair assist.</description>
   <maintainer email="ahmedhendawii91@email.com">HeND</maintainer>
-  <license>TODO: License declaration</license>
+  <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
 
