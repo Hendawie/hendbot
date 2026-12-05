@@ -153,8 +153,12 @@ def generate_launch_description():
         #     + planner (path around the walls) + controller (follow it) + behaviors (recover)
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(nav2_launch),
+            # all of bringup's own arguments are set here: our launch file also has a 'slam'
+            # argument ('false'), and bringup would read it and fail on Python 'not false'
             launch_arguments={'map': LaunchConfiguration('map'), 'params_file': nav2_file,
-                              'use_sim_time': 'true', 'autostart': 'true'}.items(),
+                              'use_sim_time': 'True', 'autostart': 'True', 'slam': 'False',
+                              'use_localization': 'True', 'use_namespace': 'False', 'namespace': '',
+                              'use_composition': 'True', 'use_respawn': 'False'}.items(),
             condition=IfCondition(use_nav)),
 
         # 12) RViz: fixed frame odom, or map when a SLAM / Nav2 is on
