@@ -12,8 +12,8 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     pkg = get_package_share_directory('hendbot_ep02')
     world = os.path.join(pkg, 'worlds', 'ep02_empty.sdf')
-    urdf = PathJoinSubstitution([pkg, 'urdf', LaunchConfiguration('model')])
-    robot = ParameterValue(Command(['xacro ', urdf]), value_type=str)
+    wrapper = os.path.join(pkg, 'urdf', 'sim_wrapper.urdf.xacro')
+    robot = ParameterValue(Command(['xacro ', wrapper, ' model:=', LaunchConfiguration('model')]), value_type=str)
     gz = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(
             get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')),

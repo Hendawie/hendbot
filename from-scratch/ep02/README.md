@@ -1,6 +1,6 @@
 # Episode 2 — Write it yourself (URDF from an empty file)
 
-Video: **Gazebo Threw Away My Robot (1 Missing Block)** — Robotsplained, ROS 2 series ep. 2.
+Video: **1 Missing Block Made My Robot Disappear** — Robotsplained, ROS 2 series ep. 2.
 
 A ROS 2 Jazzy package that builds the hendbot body step by step. Every step is a full file, so you can open any one and run it.
 
@@ -12,6 +12,7 @@ A ROS 2 Jazzy package that builds the hendbot body step by step. Every step is a
 | (same step 3, in Gazebo) | nothing new | **no robot**: `base_link has no <inertial>` → `A model must have at least one link` |
 | `urdf/step05_physics_guess.urdf.xacro` | collision + mass + a *guessed* inertia | robot lands, but the inertia box is wrong; KDL root-inertia warning |
 | `urdf/step06_inertia.urdf.xacro` | massless `base_footprint` root + `box_inertia` macro | inertia box matches the robot |
+| `urdf/step07_skin.urdf.xacro` | same skeleton, visuals swapped for the real 3D parts (`meshes/`, copy from `meshes/v2`) | the real hendbot |
 
 ## Run it
 

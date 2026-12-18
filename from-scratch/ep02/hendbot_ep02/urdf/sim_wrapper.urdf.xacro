@@ -1,0 +1,10 @@
+<?xml version="1.0"?>
+<!-- what Gazebo loads: one step file + Gazebo colors -->
+<robot name="hendbot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="model" default="step06_inertia.urdf.xacro"/>
+  <xacro:include filename="$(find hendbot_ep02)/urdf/$(arg model)"/>
+  <!-- step 7 brings its own colored 3D parts -->
+  <xacro:unless value="${'step07' in '$(arg model)'}">
+    <xacro:include filename="$(find hendbot_ep02)/urdf/gazebo_colors.xacro"/>
+  </xacro:unless>
+</robot>
