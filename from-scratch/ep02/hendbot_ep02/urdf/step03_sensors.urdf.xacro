@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<robot name="hendbot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="hull_l" value="0.50"/>
+  <xacro:property name="hull_w" value="0.30"/>
+  <xacro:property name="hull_h" value="0.12"/>
+  <xacro:arg name="track_w" default="0.10"/>
+  <xacro:property name="track_w" value="$(arg track_w)"/>
+  <xacro:property name="track_l" value="0.56"/>
+  <xacro:property name="track_h" value="0.14"/>
+
+  <material name="white"><color rgba="0.92 0.93 0.96 1"/></material>
+  <material name="dark"><color rgba="0.12 0.13 0.17 1"/></material>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0.03"/>
+      <geometry><box size="${hull_l} ${hull_w} ${hull_h}"/></geometry>
+      <material name="white"/>
+    </visual>
+  </link>
+
+  <xacro:macro name="track" params="side y">
+    <link name="${side}_track">
+      <visual>
+        <geometry><box size="${track_l} ${track_w} ${track_h}"/></geometry>
+        <material name="dark"/>
+      </visual>
+    </link>
+    <joint name="${side}_track_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${side}_track"/>
+      <origin xyz="0 ${y*(hull_w/2 + 0.002 + track_w/2)} 0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:track side="left"  y="1"/>
+  <xacro:track side="right" y="-1"/>
+
+  <material name="cyan"><color rgba="0.18 0.90 1.0 1"/></material>
+  <material name="magenta"><color rgba="1.0 0.17 0.84 1"/></material>
+
+  <!-- lidar: high and at the back, so it sees over the tracks -->
+  <link name="laser_frame">
+    <visual>
+      <geometry><cylinder radius="0.035" length="0.04"/></geometry>
+      <material name="cyan"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 -0.065"/>
+      <geometry><box size="0.03 0.03 0.09"/></geometry>
+      <material name="dark"/>
+    </visual>
+  </link>
+  <joint name="laser_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="laser_frame"/>
+    <origin xyz="-0.04 0 0.205"/>
+  </joint>
+
+  <!-- camera: at the front -->
+  <link name="camera_link">
+    <visual>
+      <geometry><box size="0.025 0.09 0.025"/></geometry>
+      <material name="magenta"/>
+    </visual>
+  </link>
+  <joint name="camera_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="camera_link"/>
+    <origin xyz="0.262 0 0.05"/>
+  </joint>
+  <link name="camera_optical_link"/>
+  <joint name="camera_optical_joint" type="fixed">
+    <parent link="camera_link"/>
+    <child link="camera_optical_link"/>
+    <origin rpy="${-pi/2} 0 ${-pi/2}"/>
+  </joint>
+
+</robot>

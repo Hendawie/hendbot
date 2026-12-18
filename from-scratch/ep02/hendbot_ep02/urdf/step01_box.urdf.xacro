@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<robot name="hendbot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:property name="hull_l" value="0.50"/>
+  <xacro:property name="hull_w" value="0.30"/>
+  <xacro:property name="hull_h" value="0.12"/>
+
+  <link name="base_link">
+    <visual>
+      <geometry><box size="${hull_l} ${hull_w} ${hull_h}"/></geometry>
+    </visual>
+  </link>
+
+</robot>
