@@ -1,6 +1,6 @@
 # Episode 3: Drive it (motors, keyboard, PS4 controller)
 
-Video: **ROS 2: Drive Your Own Robot With a PS4 Controller** (Robotsplained, ROS 2 series ep. 3).
+Video: **I Drove My ROS 2 Robot With a PS4 Controller. It Didn't Stop** (Robotsplained, ROS 2 series ep. 3).
 
 The robot from episode 2 gets motors, a driver, a ROS 2 to Gazebo bridge, and a small Python program that turns a controller into motion.
 
