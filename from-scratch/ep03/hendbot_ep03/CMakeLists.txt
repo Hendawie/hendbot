@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.8)
+project(hendbot_ep03)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY urdf launch worlds config meshes DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS scripts/ps4_drive.py scripts/ps4_drive_v1.py DESTINATION lib/${PROJECT_NAME})
+ament_package()

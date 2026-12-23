@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!-- what Gazebo loads: the robot + one drive file -->
+<robot name="hendbot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="drive" default="drive3_turning.xacro"/>
+  <xacro:include filename="$(find hendbot_ep03)/urdf/robot.urdf.xacro"/>
+  <xacro:unless value="${'$(arg drive)' == 'none'}">
+    <xacro:include filename="$(find hendbot_ep03)/urdf/$(arg drive)"/>
+  </xacro:unless>
+</robot>

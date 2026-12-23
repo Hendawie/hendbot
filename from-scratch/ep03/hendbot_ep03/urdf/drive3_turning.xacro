@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<!-- the finished drive: motors + separate tracks + turning fix -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- one moving belt per track, like a treadmill -->
+  <xacro:macro name="belt" params="link">
+    <gazebo>
+      <plugin filename="gz-sim-track-controller-system" name="gz::sim::systems::TrackController">
+        <link>${link}</link>
+        <min_velocity>-3.0</min_velocity>
+        <max_velocity>3.0</max_velocity>
+      </plugin>
+    </gazebo>
+  </xacro:macro>
+  <xacro:belt link="left_track"/>
+  <xacro:belt link="right_track"/>
+
+  <!-- the driver: hears "go forward, turn left" and picks a speed for each belt -->
+  <gazebo>
+    <plugin filename="gz-sim-tracked-vehicle-system" name="gz::sim::systems::TrackedVehicle">
+      <left_track><link>left_track</link></left_track>
+      <right_track><link>right_track</link></right_track>
+      <tracks_separation>0.404</tracks_separation>
+      <tracks_height>0.14</tracks_height>
+      <!-- step 3: tracks slip when they turn. Default is 0.5; 0.63 is what we measured for this robot -->
+      <steering_efficiency>0.63</steering_efficiency>
+      <topic>/cmd_vel</topic>
+    </plugin>
+  </gazebo>
+  <!-- step 2: do not glue the tracks to the body, keep them as separate parts -->
+  <gazebo reference="left_track_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
+  <gazebo reference="right_track_joint"><preserveFixedJoint>true</preserveFixedJoint></gazebo>
+</robot>
